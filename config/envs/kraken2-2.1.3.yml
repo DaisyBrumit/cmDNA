@@ -1,0 +1,8 @@
+# Kraken2 2.1.3 (the version UNCC used with k2_standard_20251015)
+# Exact rebuild on linux-64:  conda create -n cmdna-kraken2-2.1.3 --file locks/kraken2-2.1.3.linux-64.explicit.txt
+name: cmdna-kraken2-2.1.3
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - kraken2=2.1.3=pl5321h077b44d_4

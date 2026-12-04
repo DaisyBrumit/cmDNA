@@ -1,0 +1,22 @@
+# Expected md5s of reference database files. check_config.sh --md5 checks these.
+# kraken2 rows: k2_standard_20251015, matched by both the publisher's standard.md5 and UNCC's copy (Dec 2026).
+# hostile rows: UNCC's human-t2t-hla bowtie2 index (fetched with Hostile 1.1.0). Not yet confirmed
+#   for the copy Hostile 2.0.0 downloads, so a mismatch there is a warning, not an error.
+database	file	md5	required
+kraken2	hash.k2d	e8336b184b83083e1b7ec149a0f047c2	yes
+kraken2	opts.k2d	96e66333f181fb33b44e0a5632f6a97f	yes
+kraken2	taxo.k2d	e6365c575aa7f4ca68728a0b6f5756e3	yes
+kraken2	ktaxonomy.tsv	5c1903dbd1d31ade2b2b643df03b5ff0	yes
+kraken2	database50mers.kmer_distrib	86af0eee75c5d47d281128c2a4994ab3	no
+kraken2	database75mers.kmer_distrib	5ed96c2adb38cd6e92efc3f8469569f3	no
+kraken2	database100mers.kmer_distrib	5cecb9ece45e05a539293442bc6f627e	yes
+kraken2	database150mers.kmer_distrib	1e196692073985b16b4454da09a170cf	no
+kraken2	database200mers.kmer_distrib	96890d17e3daa61da6e053081b8b53c4	no
+kraken2	database250mers.kmer_distrib	6791a51d3c1f44d45c2ab41b54ea01be	no
+kraken2	database300mers.kmer_distrib	bc20e20710f0019d799987d4a9f03abd	no
+hostile	human-t2t-hla.1.bt2	b481b623a14908f29c5dce42077f8763	warn
+hostile	human-t2t-hla.2.bt2	8df357276c7c3a4e768ecd70ca951b53	warn
+hostile	human-t2t-hla.3.bt2	78289afb436f8d0a9526ecfa95e3fa24	warn
+hostile	human-t2t-hla.4.bt2	198badf146cd0b3886b674424250d419	warn
+hostile	human-t2t-hla.rev.1.bt2	34c65db94aba9cc49cb31e14d2698c1c	warn
+hostile	human-t2t-hla.rev.2.bt2	53c9901609915475a2e1b009046d8371	warn

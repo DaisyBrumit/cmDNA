@@ -1,0 +1,12 @@
+# Python for count tables, the shuffle control and figures
+# (the packages imported by the daisy-cmdna-verification code)
+# conda env create -f analysis.yml   then lock it (config/README.md, "Locking environments")
+name: cmdna-analysis
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib

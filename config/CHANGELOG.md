@@ -1,0 +1,33 @@
+# Config changelog
+
+Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
+
+## 1.0.0 — 2026-12-04 (initial)
+
+The settings below combine the JHU original run (2025) with UNCC's reproduction (May 2026),
+choosing for each step the option that another lab can reproduce exactly.
+
+- **Raw data:** 40 paired runs from the SRA submission. Read counts are identical to the
+  original. Mate 2 is named `*_3.fastq.gz`.
+- **Trimmomatic 0.39 with ILLUMINACLIP** (`adapters.fasta:2:30:10`), then
+  `SLIDINGWINDOW:4:20 LEADING:20 TRAILING:20 MINLEN:50`. This is the JHU setting.
+  UNCC left out ILLUMINACLIP. That is the prime suspect for UNCC keeping 5–51× more read
+  pairs (mostly human), but it is not yet confirmed. **Pending:** runs B/C (no clipping
+  with each Hostile version).
+- **Hostile 2.0.0 / bowtie2 2.5.4, index `human-t2t-hla`.** Re-running the clipped reads
+  with Hostile 1.1.0 (UNCC's version) gave reads_out identical to 2.0.0 for 39/39
+  samples, so the version doesn't matter. 2.0.0 matches the original run and doesn't
+  need 1.1.0's defopt 6.4.0 workaround.
+- **Kraken2 2.1.3 with `k2_standard_20251015`.** This is a public, dated database, and the
+  md5s match both the publisher's list and UNCC's copy. The old JHU database
+  (`/data/taldere1/software/kraken_databases`, 5,013 genera) has no recorded build and
+  can't be reproduced. The 2025 database has 5,469 genera and current NCBI names. With
+  the input held constant, it classifies 0.16–0.35 percentage points more reads.
+- **Bracken 2.9, 100-mers, threshold 0, genus level.** The run was sequenced 2×150 bp, but
+  these are short circulating fragments: wherever a fragment is shorter than the read,
+  ILLUMINACLIP cuts off the adapter read-through. So many reads Kraken2 classifies are
+  well under 150 bp, and the 100-mer distribution is the better fit. 100 is also Bracken's
+  default and what UNCC used (the UNCC tables behind Figs 1–8). The original JHU run used
+  150. Decided 2026-12-04.
+- **Shuffled control:** per-base (1-mer) shuffle within each read, seed 1 for R1 and
+  seed 2 for R2, as in UNCC's `shuffle_reads.py`.

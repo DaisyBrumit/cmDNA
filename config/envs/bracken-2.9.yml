@@ -1,0 +1,9 @@
+# Bracken 2.9 (the version UNCC used; provides bracken, est_abundance.py, combine_bracken_outputs.py)
+# Kept separate from the Kraken2 env so installing it can't change Kraken2.
+# conda env create -f bracken-2.9.yml
+name: cmdna-bracken-2.9
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - bracken=2.9

@@ -1,0 +1,8 @@
+# Trimmomatic 0.39 (the same version as the JHU module /data/apps/extern/trimmomatic/0.39)
+# conda env create -f trimmomatic-0.39.yml
+name: cmdna-trimmomatic-0.39
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - trimmomatic=0.39

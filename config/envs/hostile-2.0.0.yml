@@ -1,0 +1,10 @@
+# Hostile 2.0.0 with bowtie2 2.5.4 (the versions in the original JHU Hostile JSON/logs)
+# conda env create -f hostile-2.0.0.yml
+# After creating it, write the exact lockfile (see config/README.md, "Locking environments").
+name: cmdna-hostile-2.0.0
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - hostile=2.0.0
+  - bowtie2=2.5.4

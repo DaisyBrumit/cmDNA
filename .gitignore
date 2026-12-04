@@ -1,0 +1,34 @@
+# macOS / editors
+.DS_Store
+._*
+*.swp
+.vscode/
+.idea/
+
+# sequencing data and large pipeline outputs (these live on the cluster, under OUT_ROOT)
+*.fastq
+*.fastq.gz
+*.fq.gz
+*.bam
+*.sam
+*.k2d
+*.kmer_distrib
+*.bt2
+*.tar.gz
+*.trimlog
+*.output.txt
+
+# data/ and logs/ contents stay local; only the folders themselves are tracked
+data/*
+!data/.gitkeep
+!data/README.md
+logs/*
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Office lock files
+~$*
