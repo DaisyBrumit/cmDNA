@@ -1,0 +1,83 @@
+#!/bin/bash
+#SBATCH --job-name=make_bracken
+#SBATCH --partition=shared
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=2G
+#SBATCH --time=30:00
+#SBATCH --output=make_bracken_%j.out
+# =============================================================================
+# Step 4: abundance re-estimation (Bracken). Submits one array task per sample, then one
+# job per taxonomic level that combines the per-sample files once every task succeeds.
+#
+#   sbatch make_bracken_arrays.sh        # all samples (log: LOG_BRACKEN/make_bracken_<jobid>.out)
+#   sbatch make_bracken_arrays.sh 3,7    # only rows 3 and 7 (0-based); the combine step is skipped
+#   bash   make_bracken_arrays.sh        # same, run directly on the login node
+#
+# Settings: config/pipeline.conf.sh (BRACKEN_*). Same call as the UNCC pipeline:
+#   bracken -d <DB> -i <report> -o <out> -r 100 -l G -t 0
+#   (their log: est_abundance.py -k database100mers.kmer_distrib -l G -t 0)
+# Inputs:   KRAKEN2_DIR/<sample>.report.txt
+# Outputs:  BRACKEN_DIR/<level>/<sample>.bracken (+ .bracken_report.txt)
+#           BRACKEN_DIR/<level>_bracken_combined.tsv
+# Logs:     LOG_BRACKEN/
+# =============================================================================
+# Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
+# directory, so take the original path from the job record instead.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ ! -s "$HERE/lib.sh" ] && [ -n "$SLURM_JOB_ID" ]; then
+	cmd=$(scontrol show job "$SLURM_JOB_ID" | awk '/Command=/{sub(/.*Command=/,""); print $1; exit}')
+	[[ "$cmd" == /* ]] || cmd="${SLURM_SUBMIT_DIR}/${cmd}"
+	HERE="$(cd "$(dirname "$cmd")" && pwd)"
+	export CMDNA_BATCH=1
+fi
+source "$HERE/lib.sh" || exit 1
+cd "$HERE" || exit 1
+cmdna_make_log "$LOG_BRACKEN" make_bracken
+
+KMER_DISTRIB="${KRAKEN2_DB}/database${BRACKEN_READ_LEN}mers.kmer_distrib"
+echo "Step 4, abundance: Bracken $BRACKEN_VERSION ($BRACKEN_ENV)"
+echo "	Database: $KMER_DISTRIB"
+echo "	Levels / read length / threshold: $BRACKEN_LEVELS / $BRACKEN_READ_LEN / $BRACKEN_THRESHOLD"
+echo "	Inputs: $KRAKEN2_DIR"
+echo "	Outputs: $BRACKEN_DIR"
+echo "	Logs: $LOG_BRACKEN"
+
+cmdna_conda || exit 1
+cmdna_require_pkg "$BRACKEN_ENV" bracken "$BRACKEN_VERSION" || exit 1
+[ -s "$KMER_DISTRIB" ] || { echo "Error: $KMER_DISTRIB not found"; exit 1; }
+
+missing=0
+while IFS=$'\t' read -r sample r1 r2; do
+	[ "$sample" = "sample" ] && continue
+	f="${KRAKEN2_DIR}/${sample}.report.txt"
+	[ -s "$f" ] || { echo "	Missing: $f"; missing=$((missing+1)); }
+done < "$SAMPLE_SHEET"
+[ "$missing" -eq 0 ] || { echo "Error: $missing Kraken2 report(s) missing (has step 3 finished?); nothing submitted"; exit 1; }
+
+mkdir -p "$BRACKEN_DIR" "$LOG_BRACKEN"
+cmdna_snapshot "$LOG_BRACKEN" bracken
+ARRAY=$(cmdna_array_spec "$1")
+mapfile -t COMMON < <(cmdna_sbatch_common)
+
+JOB=$(sbatch --parsable "${COMMON[@]}" --array="$ARRAY" --job-name=cmdna_bracken \
+	--cpus-per-task=1 --mem=4G --time=1:00:00 \
+	--output="${LOG_BRACKEN}/bracken_%A_%a.out" run_bracken.sh) || exit 1
+echo "Submitted Bracken array job $JOB (tasks $ARRAY)"
+
+# combine per-sample files into one table per level (only for a full run)
+if [ -n "$1" ]; then
+	echo "Subset run: combine step skipped (rerun with no argument, or combine by hand)"
+else
+	for L in $BRACKEN_LEVELS; do
+		out="${BRACKEN_DIR}/${L}_bracken_combined.tsv"
+		CJOB=$(sbatch --parsable "${COMMON[@]}" --dependency=afterok:"$JOB" \
+			--job-name="cmdna_bracken_combine_${L}" --cpus-per-task=1 --mem=4G --time=30:00 \
+			--output="${LOG_BRACKEN}/bracken_combine_${L}_%j.out" \
+			--wrap="source '$(pwd)/lib.sh' && cmdna_conda && cmdna_activate '$BRACKEN_ENV' && \
+combine_bracken_outputs.py --files '${BRACKEN_DIR}/${L}'/*.bracken -o '$out' && \
+echo \"Combined \$(ls '${BRACKEN_DIR}/${L}'/*.bracken | wc -l) samples into $out\"") || exit 1
+		echo "Submitted combine job $CJOB for level $L (runs after $JOB succeeds) -> $out"
+	done
+fi
+echo "Beam me up, Scotty!"

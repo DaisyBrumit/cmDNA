@@ -1,69 +1,63 @@
 #!/bin/bash
+#SBATCH --job-name=make_trim
 #SBATCH --partition=shared
-#SBATCH --time=30:00
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
-#SBATCH --job-name=make_trim
-#SBATCH --output=/home/dfrybru1/data_taldere1/blood_microbiome_usc/dfrybrum/refresh/logs/trim/make_trim_arrays_%j.out
+#SBATCH --mem=2G
+#SBATCH --time=30:00
+#SBATCH --output=make_trim_%j.out
+# =============================================================================
+# Step 1: adapter and quality trimming (Trimmomatic). Submits one array task per sample.
+#
+#   sbatch make_trim_arrays.sh        # all samples (log: LOG_TRIM/make_trim_<jobid>.out)
+#   sbatch make_trim_arrays.sh 3,7    # only rows 3 and 7 (0-based), e.g. to rerun failures
+#   bash   make_trim_arrays.sh        # same, run directly on the login node
+#
+# Settings: config/pipeline.conf.sh (TRIM_*)     Inputs:  RAW_FASTQ_DIR/<r1>, <r2>
+# Outputs:  TRIM_DIR/<sample>.trimmed_{1P,2P,1U,2U}.fastq.gz     Logs: LOG_TRIM/
+# =============================================================================
+# Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
+# directory, so take the original path from the job record instead.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ ! -s "$HERE/lib.sh" ] && [ -n "$SLURM_JOB_ID" ]; then
+	cmd=$(scontrol show job "$SLURM_JOB_ID" | awk '/Command=/{sub(/.*Command=/,""); print $1; exit}')
+	[[ "$cmd" == /* ]] || cmd="${SLURM_SUBMIT_DIR}/${cmd}"
+	HERE="$(cd "$(dirname "$cmd")" && pwd)"
+	export CMDNA_BATCH=1
+fi
+source "$HERE/lib.sh" || exit 1
+cd "$HERE" || exit 1
+cmdna_make_log "$LOG_TRIM" make_trim
 
-# Builds the list of paired raw fastq files to trim (only those named in
-# samples.txt) and submits run_trim.sh as an array job, one task per pair.
-# Usage: bash make_trim_arrays.sh   (or sbatch make_trim_arrays.sh)
+echo "Step 1, trimming: Trimmomatic $TRIMMOMATIC_VERSION ($TRIMMOMATIC_ENV)"
+echo "	Steps: $TRIM_STEPS"
+echo "	Inputs: $RAW_FASTQ_DIR"
+echo "	Outputs: $TRIM_DIR"
+echo "	Logs: $LOG_TRIM"
 
-REFRESH_DIR="/home/dfrybru1/data_taldere1/blood_microbiome_usc/dfrybrum/refresh"
-INPUT_DIR="/home/dfrybru1/vast-taldere1/blood_microbiome_usc/sra_submission"
-SAMPLES="${REFRESH_DIR}/samples.txt"
-OUTPUT_DIR="${REFRESH_DIR}/trimmed_samples"
-LOG_DIR="${REFRESH_DIR}/logs/trim"
-PAIR_LIST="${OUTPUT_DIR}/trim_pairs.txt"
-
-cd "${REFRESH_DIR}/scripts" || exit 1
-
-# create output dirs if they don't exist
-mkdir -p "$OUTPUT_DIR" "$LOG_DIR"
-
-echo "Running Trimmomatic with the following:"
-echo "	Inputs: $INPUT_DIR"
-echo "	Sample list: $SAMPLES"
-echo "	Outputs: $OUTPUT_DIR"
-echo "	Logs: $LOG_DIR"
-
-if [ ! -f "$SAMPLES" ]; then
-	echo "Error: sample list $SAMPLES not found"
-	exit 1
+cmdna_conda || exit 1
+cmdna_require_pkg "$TRIMMOMATIC_ENV" trimmomatic "$TRIMMOMATIC_VERSION" || exit 1
+if [ "$TRIM_ADAPTER_CLIP" = "1" ] && [ ! -s "$TRIM_ADAPTERS" ]; then
+	echo "Error: adapter file $TRIM_ADAPTERS not found"; exit 1
 fi
 
-# build list of R1 files (one per pair) from samples.txt, checking both mates exist
-> "$PAIR_LIST"
+# every raw FASTQ must be present before anything is submitted
 missing=0
-while IFS= read -r f || [ -n "$f" ]; do
-	f="${f%$'\r'}"                       # tolerate Windows line endings
-	[[ "$f" == *_1.fastq.gz ]] || continue
-	base="${f%_1.fastq.gz}"
-	fq_1="${INPUT_DIR}/${f}"
-	fq_2="${INPUT_DIR}/${base}_3.fastq.gz"
-	if [ ! -f "$fq_1" ] || [ ! -f "$fq_2" ]; then
-		echo "	Missing: $fq_1 and/or $fq_2"
-		missing=$((missing+1))
-		continue
-	fi
-	echo "$fq_1" >> "$PAIR_LIST"
-done < "$SAMPLES"
+while IFS=$'\t' read -r sample r1 r2; do
+	[ "$sample" = "sample" ] && continue
+	for f in "$r1" "$r2"; do
+		[ -s "${RAW_FASTQ_DIR}/$f" ] || { echo "	Missing: ${RAW_FASTQ_DIR}/$f"; missing=$((missing+1)); }
+	done
+done < "$SAMPLE_SHEET"
+[ "$missing" -eq 0 ] || { echo "Error: $missing raw FASTQ(s) missing; nothing submitted"; exit 1; }
 
-if [ "$missing" -gt 0 ]; then
-	echo "Error: $missing pair(s) from samples.txt not found in $INPUT_DIR; nothing submitted"
-	exit 1
-fi
+mkdir -p "$TRIM_DIR" "$LOG_TRIM"
+cmdna_snapshot "$LOG_TRIM" trim
+ARRAY=$(cmdna_array_spec "$1")
+mapfile -t COMMON < <(cmdna_sbatch_common)
 
-# count number of pairs for array use
-N=$(wc -l < "$PAIR_LIST")
-if [ "$N" -eq 0 ]; then
-	echo "Error: no *_1.fastq.gz files from $SAMPLES"
-	exit 1
-fi
-
-# run trim script
-sbatch --array=0-$(($N-1)) --output="${LOG_DIR}/trim_%A_%a.out" run_trim.sh "$PAIR_LIST" "$OUTPUT_DIR" "$LOG_DIR"
-
-echo "Number of array tasks: ${N}"
+JOB=$(sbatch --parsable "${COMMON[@]}" --array="$ARRAY" --job-name=cmdna_trim \
+	--cpus-per-task="$TRIM_THREADS" --mem=16G --time=24:00:00 \
+	--output="${LOG_TRIM}/trim_%A_%a.out" run_trim.sh) || exit 1
+echo "Submitted trimming array job $JOB (tasks $ARRAY)"
 echo "Beam me up, Scotty!"

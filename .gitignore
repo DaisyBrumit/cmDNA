@@ -32,3 +32,6 @@ __pycache__/
 
 # Office lock files
 ~$*
+
+# rendered previews (e.g. README.html from RStudio/pandoc)
+*.html

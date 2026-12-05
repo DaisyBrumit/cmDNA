@@ -25,3 +25,19 @@ raw FASTQ → Trimmomatic 0.39 → Hostile 2.0.0 → Kraken2 2.1.3 → Bracken 2
 1. Fill in `config/paths.conf.sh`.
 2. Follow setup steps 2–5 in `config/README.md` (adapters, conda environments, databases).
 3. Run `bash config/check_config.sh`. It must pass before any pipeline run.
+4. Run the preprocessing steps in order from `scripts/preprocessing/`, each once the
+   previous step's array has finished. Each script checks its inputs and environment, then
+   submits its own SLURM array. Submit it with `sbatch` (or run it with `bash` on a login node).
+
+| Step | Command | Output (under `OUT_ROOT`) |
+|---|---|---|
+| 1. Trimming | `sbatch make_trim_arrays.sh` | `01_trimmed/<sample>.trimmed_{1P,2P,1U,2U}.fastq.gz` |
+| 2. Host removal | `sbatch make_hostile_arrays.sh` | `02_host_removed/<sample>.clean_{1,2}.fastq.gz`, `.hostile.json` |
+| 3. Kraken2 | `sbatch make_kraken_arrays.sh` | `03_kraken2/<sample>.report.txt`, `.output.txt.gz` |
+| 4. Bracken | `sbatch make_bracken_arrays.sh` | `04_bracken/G/<sample>.bracken`, `04_bracken/G_bracken_combined.tsv` |
+
+Every script reads its settings from `config/` and takes an optional list of sample rows to
+rerun (0-based rows of `config/samples.tsv`), e.g. `sbatch make_kraken_arrays.sh 3,7`.
+A submitted script's own log starts in the folder you submitted from, then moves to the
+step's log folder (e.g. `logs/03_kraken2/make_kraken_<jobid>.out`) once the config is loaded.
+Logs go to `logs/01_trim` … `logs/04_bracken`, with a settings snapshot for every submission.

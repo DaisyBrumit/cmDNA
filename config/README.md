@@ -57,10 +57,9 @@ and hard-code nothing.
    tar -xzf k2_standard_20251015.tar.gz && md5sum -c --ignore-missing standard.md5
    ```
 
-5. **Hostile index.** Hostile downloads `human-t2t-hla` into `HOSTILE_CACHE_DIR` the first
-   time it runs. To fetch it in advance, run
-   `conda activate cmdna-hostile-2.0.0; HOSTILE_CACHE_DIR=... hostile index fetch --name human-t2t-hla --bowtie2`
-   (on Hostile 2.x, `hostile index fetch --help` lists the exact options).
+5. **Hostile index.** Nothing to do by hand: if `human-t2t-hla` isn't in `HOSTILE_CACHE_DIR`
+   yet, `make_hostile_arrays.sh` submits one job to fetch it
+   (`hostile index fetch --name human-t2t-hla --bowtie2`), and the Hostile array waits for that job.
 
 6. **Check.** Run `bash config/check_config.sh`. Run `sbatch --wrap "bash config/check_config.sh --md5"`
    once after downloading a database; `hash.k2d` alone is ~100 GB, so the md5s take a while.
