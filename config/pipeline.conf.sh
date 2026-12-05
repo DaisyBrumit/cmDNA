@@ -15,7 +15,7 @@ export CONFIG_DIR
 source "${CONFIG_DIR}/paths.conf.sh"
 
 export PIPELINE_NAME="cmDNA"
-export PIPELINE_CONFIG_VERSION="1.0.0"      # bump when any value below changes
+export PIPELINE_CONFIG_VERSION="1.0.1"      # bump when any value below changes
 
 # -----------------------------------------------------------------------------
 # Samples
@@ -88,8 +88,11 @@ export BRACKEN_LEVELS="G"            # genus (manuscript tables). Add e.g. "P C 
 # -----------------------------------------------------------------------------
 # 5. Shuffled-read control (per-base / 1-mer shuffle of host-removed reads)
 # -----------------------------------------------------------------------------
-export SHUFFLE_KMER=1                # base order randomised within each read
-export SHUFFLE_SEED_R1=1
+# scripts/preprocessing/shuffle_reads.py; with these values its output matches UNCC's
+# shuffle_reads.py exactly. The shuffled reads then go through the SAME Kraken2 and Bracken
+# settings as above (make_kraken_arrays.sh / make_bracken_arrays.sh --shuffled).
+export SHUFFLE_KMER=1                # block size in bases; 1 = base order randomised within each read
+export SHUFFLE_SEED_R1=1             # same seeds for every sample, as UNCC
 export SHUFFLE_SEED_R2=2
 
 # -----------------------------------------------------------------------------
@@ -105,6 +108,7 @@ export HOSTILE_DIR="${OUT_ROOT}/02_host_removed"
 export KRAKEN2_DIR="${OUT_ROOT}/03_kraken2"
 export BRACKEN_DIR="${OUT_ROOT}/04_bracken"
 export SHUFFLE_DIR="${OUT_ROOT}/05_shuffled"
+export SHUFFLE_READS_DIR="${OUT_ROOT}/05_shuffled/reads"
 export KRAKEN2_SHUF_DIR="${OUT_ROOT}/05_shuffled/kraken2"
 export BRACKEN_SHUF_DIR="${OUT_ROOT}/05_shuffled/bracken"
 export TABLE_DIR="${OUT_ROOT}/06_tables"
@@ -114,6 +118,8 @@ export LOG_HOSTILE="${LOG_ROOT}/02_hostile"
 export LOG_KRAKEN2="${LOG_ROOT}/03_kraken2"
 export LOG_BRACKEN="${LOG_ROOT}/04_bracken"
 export LOG_SHUFFLE="${LOG_ROOT}/05_shuffle"
+export LOG_KRAKEN2_SHUF="${LOG_ROOT}/05_shuffle/kraken2"
+export LOG_BRACKEN_SHUF="${LOG_ROOT}/05_shuffle/bracken"
 export LOG_PROVENANCE="${LOG_ROOT}/provenance"
 
 # -----------------------------------------------------------------------------

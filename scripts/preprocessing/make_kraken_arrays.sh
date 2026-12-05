@@ -9,15 +9,23 @@
 # =============================================================================
 # Step 3: taxonomic classification (Kraken2). Submits one array task per sample.
 #
-#   sbatch make_kraken_arrays.sh        # all samples (log: LOG_KRAKEN2/make_kraken_<jobid>.out)
-#   sbatch make_kraken_arrays.sh 3,7    # only rows 3 and 7 (0-based)
-#   bash   make_kraken_arrays.sh        # same, run directly on the login node
+#   sbatch make_kraken_arrays.sh                 # all samples (log: LOG_KRAKEN2/make_kraken_<jobid>.out)
+#   sbatch make_kraken_arrays.sh 3,7             # only rows 3 and 7 (0-based)
+#   sbatch make_kraken_arrays.sh --shuffled      # the shuffled reads (step 5), same settings
+#   sbatch make_kraken_arrays.sh --shuffled 3,7
+#   bash   make_kraken_arrays.sh ...             # same, run directly on the login node
 #
-# Settings: config/pipeline.conf.sh (KRAKEN2_*)
-# Inputs:   HOSTILE_DIR/<sample>.clean_{1,2}.fastq.gz
-# Outputs:  KRAKEN2_DIR/<sample>.report.txt and <sample>.output.txt.gz (per-read, gzipped)
-# Logs:     LOG_KRAKEN2/
+# Settings: config/pipeline.conf.sh (KRAKEN2_*), identical for both read sets
+#                 unshuffled                                  --shuffled
+# Inputs:   HOSTILE_DIR/<sample>.clean_{1,2}.fastq.gz     SHUFFLE_READS_DIR/<sample>.shuffled_{1,2}.fastq.gz
+# Outputs:  KRAKEN2_DIR/<sample>.report.txt               KRAKEN2_SHUF_DIR/<sample>.report.txt
+#           (+ <sample>.output.txt.gz, per-read, gzipped)
+# Logs:     LOG_KRAKEN2/                                  LOG_KRAKEN2_SHUF/
 # =============================================================================
+# --shuffled: classify the shuffled reads from make_shuffle_arrays.sh instead
+SET=unshuffled
+if [ "$1" = "--shuffled" ]; then SET=shuffled; shift; fi
+
 # Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
 # directory, so take the original path from the job record instead.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,14 +37,15 @@ if [ ! -s "$HERE/lib.sh" ] && [ -n "$SLURM_JOB_ID" ]; then
 fi
 source "$HERE/lib.sh" || exit 1
 cd "$HERE" || exit 1
-cmdna_make_log "$LOG_KRAKEN2" make_kraken
+cmdna_use_set "$SET"
+cmdna_make_log "$LOG_K" "make_kraken${SET_SUFFIX}"
 
-echo "Step 3, classification: Kraken2 $KRAKEN2_VERSION ($KRAKEN2_ENV)"
+echo "Step 3, classification ($CMDNA_SET reads): Kraken2 $KRAKEN2_VERSION ($KRAKEN2_ENV)"
 echo "	Database: $KRAKEN2_DB"
 echo "	Flags: $KRAKEN2_FLAGS"
-echo "	Inputs: $HOSTILE_DIR"
-echo "	Outputs: $KRAKEN2_DIR"
-echo "	Logs: $LOG_KRAKEN2"
+echo "	Inputs: $CLASSIFY_IN_DIR"
+echo "	Outputs: $KRAKEN2_OUT_DIR"
+echo "	Logs: $LOG_K"
 
 cmdna_conda || exit 1
 cmdna_require_pkg "$KRAKEN2_ENV" kraken2 "$KRAKEN2_VERSION" || exit 1
@@ -51,19 +60,19 @@ missing=0
 while IFS=$'\t' read -r sample r1 r2; do
 	[ "$sample" = "sample" ] && continue
 	for m in 1 2; do
-		f="${HOSTILE_DIR}/${sample}.clean_${m}.fastq.gz"
+		f="${CLASSIFY_IN_DIR}/${sample}.${CLASSIFY_IN_TAG}_${m}.fastq.gz"
 		[ -s "$f" ] || { echo "	Missing: $f"; missing=$((missing+1)); }
 	done
 done < "$SAMPLE_SHEET"
-[ "$missing" -eq 0 ] || { echo "Error: $missing host-removed file(s) missing (has step 2 finished?); nothing submitted"; exit 1; }
+[ "$missing" -eq 0 ] || { echo "Error: $missing input file(s) ($CMDNA_SET reads; has the previous step finished?); nothing submitted"; exit 1; }
 
-mkdir -p "$KRAKEN2_DIR" "$LOG_KRAKEN2"
-cmdna_snapshot "$LOG_KRAKEN2" kraken2
+mkdir -p "$KRAKEN2_OUT_DIR" "$LOG_K"
+cmdna_snapshot "$LOG_K" "kraken2${SET_SUFFIX}"
 ARRAY=$(cmdna_array_spec "$1")
 mapfile -t COMMON < <(cmdna_sbatch_common)
 
-JOB=$(sbatch --parsable "${COMMON[@]}" --array="$ARRAY" --job-name=cmdna_kraken2 \
+JOB=$(sbatch --parsable "${COMMON[@]}" --array="$ARRAY" --job-name="cmdna_kraken2${SET_SUFFIX}" \
 	--cpus-per-task="$KRAKEN2_THREADS" --time=24:00:00 \
-	--output="${LOG_KRAKEN2}/kraken2_%A_%a.out" run_kraken.sh) || exit 1
-echo "Submitted Kraken2 array job $JOB (tasks $ARRAY)"
+	--output="${LOG_K}/kraken2_%A_%a.out" run_kraken.sh) || exit 1
+echo "Submitted Kraken2 array job $JOB ($CMDNA_SET reads, tasks $ARRAY)"
 echo "Beam me up, Scotty!"

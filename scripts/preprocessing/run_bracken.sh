@@ -9,23 +9,24 @@ cmdna_task_sample
 cmdna_conda && cmdna_activate "$BRACKEN_ENV" || exit 1
 echo "bracken $(conda list '^bracken$' | awk '$1=="bracken"{print $2}')  ($(command -v bracken))"
 
-report="${KRAKEN2_DIR}/${sample}.report.txt"
+report="${KRAKEN2_OUT_DIR}/${sample}.report.txt"
+echo "Read set: $CMDNA_SET"
 echo "Kraken2 report: $report"
 echo "Read length / threshold: $BRACKEN_READ_LEN / $BRACKEN_THRESHOLD  (database${BRACKEN_READ_LEN}mers.kmer_distrib)"
 
 for L in $BRACKEN_LEVELS; do
-	mkdir -p "${BRACKEN_DIR}/${L}"
+	mkdir -p "${BRACKEN_OUT_DIR}/${L}"
 	# -r and -t are passed explicitly so they can't drift with Bracken's defaults.
-	# -w keeps Bracken's kraken-style report out of KRAKEN2_DIR (it doesn't change the .bracken file).
+	# -w keeps Bracken's kraken-style report out of the Kraken2 folder (it doesn't change the .bracken file).
 	bracken -d "$KRAKEN2_DB" -i "$report" \
-		-o "${BRACKEN_DIR}/${L}/${sample}.bracken" \
-		-w "${BRACKEN_DIR}/${L}/${sample}.bracken_report.txt" \
+		-o "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken" \
+		-w "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken_report.txt" \
 		-r "$BRACKEN_READ_LEN" -l "$L" -t "$BRACKEN_THRESHOLD"
 	status=$?
-	if [ $status -ne 0 ] || [ ! -s "${BRACKEN_DIR}/${L}/${sample}.bracken" ]; then
+	if [ $status -ne 0 ] || [ ! -s "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken" ]; then
 		echo "Error: bracken failed for $sample at level $L (status $status)"; exit 1
 	fi
-	echo "Level $L: $(( $(wc -l < "${BRACKEN_DIR}/${L}/${sample}.bracken") - 1 )) taxa"
+	echo "Level $L: $(( $(wc -l < "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken") - 1 )) taxa"
 done
 echo "Done: $sample in $(cmdna_elapsed "$START")"
 echo "Beam me up, Scotty!"

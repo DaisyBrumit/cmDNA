@@ -2,6 +2,18 @@
 
 Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
 
+## 1.0.1 — 2026-12-05
+
+- Added the shuffled-read control as step 5 (`SHUFFLE_READS_DIR`, `LOG_KRAKEN2_SHUF`,
+  `LOG_BRACKEN_SHUF`). No setting that affects results changed.
+- `scripts/preprocessing/shuffle_reads.py` is UNCC's per-base shuffler
+  (daisy-cmdna-verification/pipeline/shuffle_reads.py), plus the JHU script's block-size
+  option (`SHUFFLE_KMER`, default 1). With `SHUFFLE_KMER=1` and seeds 1/2 its output is
+  byte-identical to UNCC's. JHU's `refresh/scripts/shuffle.py` was not used: it was unseeded
+  and wrote reads in the order they finished processing, which would break R1/R2 pairing.
+- The shuffled reads are classified by the same Kraken2/Bracken scripts as the real reads
+  (`--shuffled`), so the two read sets can't drift apart in settings.
+
 ## 1.0.0 — 2026-12-04 (initial)
 
 The settings below combine the JHU original run (2025) with UNCC's reproduction (May 2026),
