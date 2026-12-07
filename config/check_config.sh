@@ -118,6 +118,18 @@ else
 	echo "        (md5s not checked; run with --md5 once per new database copy)"
 fi
 
+# ---------------------------------------------------------------- reference data
+echo; echo "Reference data (reference/)"
+if [ -s "${TCGA_DIR}/SHA256SUMS" ]; then
+	if (cd "$TCGA_DIR" && { command -v sha256sum >/dev/null && sha256sum -c --quiet SHA256SUMS || shasum -a 256 -c --quiet SHA256SUMS; } >/dev/null 2>&1); then
+		ok "TCGA tables match reference/tcga/SHA256SUMS"
+	else
+		bad "TCGA tables missing or changed (cd $TCGA_DIR && sha256sum -c SHA256SUMS)"
+	fi
+else
+	bad "reference/tcga/SHA256SUMS not found"
+fi
+
 # ---------------------------------------------------------------- summary + provenance
 echo
 echo "Result: $fail failure(s), $warn warning(s)"
@@ -125,7 +137,7 @@ if mkdir -p "$LOG_PROVENANCE" 2>/dev/null && [ -w "$LOG_PROVENANCE" ]; then
 	snap="${LOG_PROVENANCE}/config_check_$(date +%Y%m%d_%H%M%S).txt"
 	{
 		echo "# cmDNA config snapshot $(date '+%F %T') on $(hostname); $fail failure(s), $warn warning(s)"
-		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|READ_LENGTH|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT|LOG_ROOT|CMDNA_ROOT)' | sort
+		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|TCGA_|READ_LENGTH|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT|LOG_ROOT|CMDNA_ROOT)' | sort
 	} > "$snap"
 	echo "Snapshot: $snap"
 fi

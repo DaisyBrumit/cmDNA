@@ -13,6 +13,7 @@
 #   sbatch make_kraken_arrays.sh 3,7             # only rows 3 and 7 (0-based)
 #   sbatch make_kraken_arrays.sh --shuffled      # the shuffled reads (step 5), same settings
 #   sbatch make_kraken_arrays.sh --shuffled 3,7
+#   sbatch make_kraken_arrays.sh --gcpower       # the GC noise-floor shuffles (step 7)
 #   bash   make_kraken_arrays.sh ...             # same, run directly on the login node
 #
 # Settings: config/pipeline.conf.sh (KRAKEN2_*), identical for both read sets
@@ -21,10 +22,15 @@
 # Outputs:  KRAKEN2_DIR/<sample>.report.txt               KRAKEN2_SHUF_DIR/<sample>.report.txt
 #           (+ <sample>.output.txt.gz, per-read, gzipped)
 # Logs:     LOG_KRAKEN2/                                  LOG_KRAKEN2_SHUF/
+# --gcpower: GCPOWER_READS_DIR -> GCPOWER_DIR/kraken2, rows <sample>_seedNN, logs LOG_GCPOWER/kraken2/
 # =============================================================================
-# --shuffled: classify the shuffled reads from make_shuffle_arrays.sh instead
+# --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles
 SET=unshuffled
-if [ "$1" = "--shuffled" ]; then SET=shuffled; shift; fi
+case "$1" in
+	--shuffled) SET=shuffled; shift ;;
+	--gcpower)  SET=gcpower;  shift ;;
+	--*) echo "Error: unknown option $1 (use --shuffled or --gcpower)"; exit 1 ;;
+esac
 
 # Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
 # directory, so take the original path from the job record instead.

@@ -2,6 +2,25 @@
 
 Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
 
+## 1.1.0 — 2026-12-05
+
+New analyses migrated from UNCC's daisy-cmdna-verification (July 2026 manuscript). No
+existing setting changed.
+
+- **Step 6, per-sample GC** (`GC_TABLE`): mean (G+C)/(A+C+G+T) over both mates of the
+  host-removed reads, Ns excluded. This is the same definition as UNCC's `build_tables.py`
+  `gc_per_sample.tsv`, with an extra `n_acgt_bases` column.
+- **Step 7, GC noise-floor shuffles** (`GCPOWER_*`): `CTC_1204_PLASMA_1` (low GC) and
+  `HBC2_PM_PLASMA_1` (high GC) shuffled with seeds 1–20 (R2 seed = seed + 100, as UNCC's
+  `06_power_shuffles.sbatch`), then the same Kraken2/Bracken settings as every other read
+  set. The output `gc_shuffles_long.tsv.gz` has UNCC's `power_simple_long.tsv` layout.
+  - Unlike UNCC, all 20 seeds must be present; UNCC accepted 15.
+  - The two samples were picked for their GC in UNCC's unclipped reads (0.458 / 0.484).
+    Check their GC in step 6's table for this pipeline's reads.
+- **TCGA reference tables** (`TCGA_*`, `reference/tcga/`): copied from UNCC's
+  `daisy_data.zip` and checksummed. `check_config.sh` verifies them. The "S8/S9" names are
+  their source's numbering, not tables of this manuscript. Source citation still to confirm.
+
 ## 1.0.1 — 2026-12-05
 
 - Added the shuffled-read control as step 5 (`SHUFFLE_READS_DIR`, `LOG_KRAKEN2_SHUF`,

@@ -13,6 +13,8 @@
 #   sbatch make_bracken_arrays.sh                # all samples (log: LOG_BRACKEN/make_bracken_<jobid>.out)
 #   sbatch make_bracken_arrays.sh 3,7            # only rows 3 and 7 (0-based); the combine step is skipped
 #   sbatch make_bracken_arrays.sh --shuffled     # the shuffled reads (step 5), same settings
+#   sbatch make_bracken_arrays.sh --gcpower      # the GC noise-floor shuffles (step 7); also
+#                                                # writes GCPOWER_LONG_TABLE (sample seed genus count)
 #   bash   make_bracken_arrays.sh ...            # same, run directly on the login node
 #
 # Settings: config/pipeline.conf.sh (BRACKEN_*). Same call as the UNCC pipeline:
@@ -24,9 +26,13 @@
 #           BRACKEN_DIR/<level>_bracken_combined.tsv  BRACKEN_SHUF_DIR/<level>_bracken_combined.tsv
 # Logs:     LOG_BRACKEN/                            LOG_BRACKEN_SHUF/
 # =============================================================================
-# --shuffled: classify the shuffled reads from make_shuffle_arrays.sh instead
+# --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles
 SET=unshuffled
-if [ "$1" = "--shuffled" ]; then SET=shuffled; shift; fi
+case "$1" in
+	--shuffled) SET=shuffled; shift ;;
+	--gcpower)  SET=gcpower;  shift ;;
+	--*) echo "Error: unknown option $1 (use --shuffled or --gcpower)"; exit 1 ;;
+esac
 
 # Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
 # directory, so take the original path from the job record instead.
@@ -86,5 +92,15 @@ combine_bracken_outputs.py --files '${BRACKEN_OUT_DIR}/${L}'/*.bracken -o '$out'
 echo \"Combined \$(ls '${BRACKEN_OUT_DIR}/${L}'/*.bracken | wc -l) samples into $out\"") || exit 1
 		echo "Submitted combine job $CJOB for level $L (runs after $JOB succeeds) -> $out"
 	done
+	# step 7: one long table of every (sample, seed, genus) count, for the GC noise-floor figures
+	if [ "$CMDNA_SET" = "gcpower" ]; then
+		LJOB=$(sbatch --parsable "${COMMON[@]}" --dependency=afterok:"$JOB" \
+			--job-name="cmdna_gc_shuffle_table" --cpus-per-task=1 --mem=8G --time=30:00 \
+			--output="${LOG_B}/gc_shuffle_table_%j.out" \
+			--wrap="source '$(pwd)/lib.sh' && cmdna_conda && cmdna_activate '$ANALYSIS_ENV' && \
+python '$(pwd)/build_gc_shuffle_table.py' --sheet '$SAMPLE_SHEET' --bracken-dir '${BRACKEN_OUT_DIR}/G' \
+--n-seeds '$GCPOWER_N_SEEDS' --out '$GCPOWER_LONG_TABLE'") || exit 1
+		echo "Submitted long-table job $LJOB (runs after $JOB succeeds) -> $GCPOWER_LONG_TABLE"
+	fi
 fi
 echo "Beam me up, Scotty!"

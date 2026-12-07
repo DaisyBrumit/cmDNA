@@ -15,7 +15,7 @@ export CONFIG_DIR
 source "${CONFIG_DIR}/paths.conf.sh"
 
 export PIPELINE_NAME="cmDNA"
-export PIPELINE_CONFIG_VERSION="1.0.1"      # bump when any value below changes
+export PIPELINE_CONFIG_VERSION="1.1.0"      # bump when any value below changes
 
 # -----------------------------------------------------------------------------
 # Samples
@@ -96,9 +96,35 @@ export SHUFFLE_SEED_R1=1             # same seeds for every sample, as UNCC
 export SHUFFLE_SEED_R2=2
 
 # -----------------------------------------------------------------------------
-# 6. Analysis / figures (Python)
+# 6. Per-sample GC content (mean GC of each sample's host-removed reads, both mates;
+#    Ns excluded). Shuffling keeps GC, so this also describes the shuffled reads.
+# -----------------------------------------------------------------------------
+export GC_TABLE="${OUT_ROOT}/06_tables/gc_per_sample.tsv"   # sample  mean_gc  n_reads  n_acgt_bases
+
+# -----------------------------------------------------------------------------
+# 7. GC noise-floor shuffles (July 2026 Figs 8-9): two plasma samples shuffled with
+#    20 seeds each, then classified with the same Kraken2/Bracken settings as above.
+#    The spread across seeds is the artifact-only noise at each genus.
+#    Seeds as in UNCC's 06_power_shuffles.sbatch: R1 = seed, R2 = seed + 100.
+# -----------------------------------------------------------------------------
+export GCPOWER_SAMPLES="CTC_1204_PLASMA_1 HBC2_PM_PLASMA_1"   # low-GC, high-GC plasma (manuscript)
+export GCPOWER_N_SEEDS=20
+export GCPOWER_R2_SEED_OFFSET=100
+
+# -----------------------------------------------------------------------------
+# 8. Analysis / figures (Python)
 # -----------------------------------------------------------------------------
 export ANALYSIS_ENV="cmdna-analysis"
+
+# -----------------------------------------------------------------------------
+# Reference data (tracked in this repo; see reference/README.md)
+# -----------------------------------------------------------------------------
+# TCGA genus counts (KrakenUniq, T2T host filtering) and sample metadata, compared with
+# the Daisy reads in the TCGA panels (e.g. TCGA-LUAD). Named as in their source's
+# supplement; they are not tables of the cmDNA manuscript.
+export TCGA_DIR="${CMDNA_ROOT}/reference/tcga"
+export TCGA_COUNTS="${TCGA_DIR}/TableS8_T2T_KrakenUniq_BIO_Fullset.csv"
+export TCGA_METADATA="${TCGA_DIR}/TableS9_metadata_KrakenUniq_BIO_Fullset.csv"
 
 # -----------------------------------------------------------------------------
 # Output layout (under OUT_ROOT from paths.conf.sh)
@@ -112,6 +138,10 @@ export SHUFFLE_READS_DIR="${OUT_ROOT}/05_shuffled/reads"
 export KRAKEN2_SHUF_DIR="${OUT_ROOT}/05_shuffled/kraken2"
 export BRACKEN_SHUF_DIR="${OUT_ROOT}/05_shuffled/bracken"
 export TABLE_DIR="${OUT_ROOT}/06_tables"
+export GCPOWER_DIR="${OUT_ROOT}/07_gc_shuffles"
+export GCPOWER_READS_DIR="${OUT_ROOT}/07_gc_shuffles/reads"
+export GCPOWER_SHEET="${OUT_ROOT}/07_gc_shuffles/gc_shuffle_samples.tsv"   # written by make_shuffle_arrays.sh --gcpower
+export GCPOWER_LONG_TABLE="${OUT_ROOT}/06_tables/gc_shuffles_long.tsv.gz"  # sample  seed  genus  count
 
 export LOG_TRIM="${LOG_ROOT}/01_trim"
 export LOG_HOSTILE="${LOG_ROOT}/02_hostile"
@@ -120,6 +150,8 @@ export LOG_BRACKEN="${LOG_ROOT}/04_bracken"
 export LOG_SHUFFLE="${LOG_ROOT}/05_shuffle"
 export LOG_KRAKEN2_SHUF="${LOG_ROOT}/05_shuffle/kraken2"
 export LOG_BRACKEN_SHUF="${LOG_ROOT}/05_shuffle/bracken"
+export LOG_GC="${LOG_ROOT}/06_gc"
+export LOG_GCPOWER="${LOG_ROOT}/07_gc_shuffles"
 export LOG_PROVENANCE="${LOG_ROOT}/provenance"
 
 # -----------------------------------------------------------------------------

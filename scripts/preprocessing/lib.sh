@@ -18,11 +18,13 @@ fi
 export CMDNA_CONFIG
 source "$CMDNA_CONFIG"
 
-# Which reads Kraken2 and Bracken run on. make_kraken/make_bracken_arrays.sh --shuffled set
-# CMDNA_SET=shuffled (and pass it to their array tasks), so both read sets go through the
-# same scripts and settings and differ only in these folders.
+# Which reads Kraken2 and Bracken run on: unshuffled (default), shuffled (step 5) or gcpower
+# (step 7). make_* scripts set it from --shuffled / --gcpower and pass it to their array tasks,
+# so every read set goes through the same scripts and settings and differs only in folders.
+CMDNA_MAIN_SHEET="$SAMPLE_SHEET"   # config/samples.tsv
 cmdna_use_set() {
 	export CMDNA_SET="${1:-unshuffled}"
+	SAMPLE_SHEET="$CMDNA_MAIN_SHEET"
 	case "$CMDNA_SET" in
 		unshuffled)
 			CLASSIFY_IN_DIR="$HOSTILE_DIR"; CLASSIFY_IN_TAG="clean"
@@ -32,7 +34,13 @@ cmdna_use_set() {
 			CLASSIFY_IN_DIR="$SHUFFLE_READS_DIR"; CLASSIFY_IN_TAG="shuffled"
 			KRAKEN2_OUT_DIR="$KRAKEN2_SHUF_DIR"; BRACKEN_OUT_DIR="$BRACKEN_SHUF_DIR"
 			LOG_K="$LOG_KRAKEN2_SHUF"; LOG_B="$LOG_BRACKEN_SHUF"; SET_SUFFIX="_shuf" ;;
-		*) echo "Error: unknown read set '$CMDNA_SET' (unshuffled or shuffled)" >&2; exit 1 ;;
+		gcpower)
+			# rows are <sample>_seedNN (sample sheet written by make_shuffle_arrays.sh --gcpower)
+			CLASSIFY_IN_DIR="$GCPOWER_READS_DIR"; CLASSIFY_IN_TAG="shuffled"
+			KRAKEN2_OUT_DIR="${GCPOWER_DIR}/kraken2"; BRACKEN_OUT_DIR="${GCPOWER_DIR}/bracken"
+			LOG_K="${LOG_GCPOWER}/kraken2"; LOG_B="${LOG_GCPOWER}/bracken"; SET_SUFFIX="_gc"
+			SAMPLE_SHEET="$GCPOWER_SHEET" ;;
+		*) echo "Error: unknown read set '$CMDNA_SET' (unshuffled, shuffled or gcpower)" >&2; exit 1 ;;
 	esac
 }
 cmdna_use_set "$CMDNA_SET"
@@ -87,9 +95,15 @@ cmdna_snapshot() {
 	mkdir -p "$1"
 	{
 		echo "# $2 submitted $(date '+%F %T') by $(whoami) on $(hostname)"
-		echo "# repo commit: $(git -C "$CMDNA_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)$(git -C "$CMDNA_ROOT" diff --quiet 2>/dev/null || echo ' (uncommitted changes)')"
+		local commit
+		if commit=$(git -C "$CMDNA_ROOT" rev-parse --short HEAD 2>/dev/null); then
+			echo "# repo commit: ${commit}$(git -C "$CMDNA_ROOT" diff --quiet HEAD 2>/dev/null || echo ' (with uncommitted changes:' $(git -C "$CMDNA_ROOT" diff --name-only HEAD | tr '\n' ' ')')')"
+		else
+			echo "# repo commit: unknown ($CMDNA_ROOT is not a git clone, or git isn't available)"
+		fi
 		echo "CMDNA_SET=$CMDNA_SET"
-		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT)' | sort
+		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT)' | sort
+		echo "SAMPLE_SHEET(in use)=$SAMPLE_SHEET"
 	} > "$1/$2_settings_$(date +%Y%m%d_%H%M%S).txt"
 }
 

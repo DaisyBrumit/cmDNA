@@ -15,6 +15,7 @@ and hard-code nothing.
 | `envs/locks/*.explicit.txt` | Exact package lockfiles (linux-64) for rebuilding an env | Add one after creating each env |
 | `check_config.sh` | Checks paths, inputs, env versions and databases; saves a snapshot | Run it before every pipeline run |
 | `CHANGELOG.md` | Why each setting was chosen or changed | Add to it whenever `pipeline.conf.sh` changes |
+| `../reference/` | External reference data (TCGA tables), checksummed; `check_config.sh` verifies them | No |
 
 ## Pinned versions
 
@@ -36,18 +37,23 @@ and hard-code nothing.
    cp /data/taldere1/blood_microbiome_usc/adapters.fasta config/adapters.fasta
    ```
 
-3. **Conda environments.** On linux-64, build from the lockfile wherever one exists, so you
-   get exactly the same packages. Otherwise build from the yml:
+3. **Conda environments.** One per tool, built by:
    ```bash
-   cd config/envs
-   conda create -n cmdna-kraken2-2.1.3 --file locks/kraken2-2.1.3.linux-64.explicit.txt
-   for y in trimmomatic-0.39 hostile-2.0.0 bracken-2.9 analysis; do
-       lock=locks/${y}.linux-64.explicit.txt
-       name=$(awk '/^name:/{print $2}' ${y}.yml)
-       if [ -s "$lock" ]; then conda create -y -n "$name" --file "$lock"
-       else conda env create -f ${y}.yml; fi
-   done
+   bash scripts/setup_envs.sh            # creates any that are missing, then checks them all
+   bash scripts/setup_envs.sh --lock     # first build only: writes lockfiles, then commit them
    ```
+   It builds from `envs/locks/<env>.linux-64.explicit.txt` when one exists (exactly the same
+   packages), otherwise from `envs/<env>.yml`, and checks every env against the versions in
+   `pipeline.conf.sh` and its lockfile. Pass names to do only some, e.g.
+   `bash scripts/setup_envs.sh kraken2 bracken analysis`, or `--check` to only check.
+
+   | Env | Used by |
+   |---|---|
+   | `cmdna-trimmomatic-0.39` | step 1, trimming |
+   | `cmdna-hostile-2.0.0` | step 2, host removal |
+   | `cmdna-kraken2-2.1.3` | step 3 and 5b (`--shuffled`) |
+   | `cmdna-bracken-2.9` | step 4 and 5c (`--shuffled`) |
+   | `cmdna-analysis` | step 5 (shuffling), count tables and figures |
 
 4. **Kraken2 database** (~78 GB download, ~95 GB unpacked):
    ```bash
@@ -66,15 +72,10 @@ and hard-code nothing.
 
 ## Locking environments
 
-`kraken2` already has a lockfile. Write a lockfile for each other environment the first
-time you build it on the cluster, then commit it. After that, everyone rebuilds that env
-from the lockfile:
-```bash
-for e in trimmomatic-0.39 hostile-2.0.0 bracken-2.9 analysis; do
-    conda list -n cmdna-$e --explicit > config/envs/locks/$e.linux-64.explicit.txt
-done
-```
-`check_config.sh` warns about any environment that has no lockfile yet.
+`kraken2` already has a lockfile. The first time each other env is built on the cluster, run
+`bash scripts/setup_envs.sh --lock` and commit `config/envs/locks/`. After that everyone
+rebuilds those envs from the lockfiles, and `setup_envs.sh` / `check_config.sh` flag any env
+that no longer matches. This matters most for `cmdna-analysis`: its yml pins only Python 3.11.
 
 ## Using the config in a pipeline script
 
