@@ -2,6 +2,24 @@
 
 Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
 
+## 1.5.0 — 2026-12-08
+
+- **GC-shuffle pair (step 7, Figs 7-8): `GCPOWER_SAMPLES` is now CTC_1204_PLASMA_2_2ND and
+  HBC1_PM_PLASMA_2_2ND** (GC 0.4352 and 0.4468 on this pipeline's host-removed reads;
+  `06_tables/gc_per_sample.tsv`). Both are non-host-depleted plasma libraries, so the pair
+  doesn't also differ in enrichment. The widest plasma gap (CTC_1204_PLASMA_1 0.4311 vs
+  HBC1_PM_PLASMA_2_2ND 0.4468) was considered, but it mixes a depleted and a non-depleted
+  library.
+  - UNCC's pair (CTC_1204_PLASMA_1, HBC2_PM_PLASMA_1) was chosen for its GC gap on UNCC's
+    unclipped reads (0.458 vs 0.484). On this pipeline's reads the gap is 0.431 vs 0.433, too
+    small for the GC comparison: the cross-sample test gave 18.9% of genera at p < 0.05,
+    vs 45.8% before.
+  - The new pair still differs in donor (patient vs healthy) and depth (~0.90M vs ~0.86M read
+    pairs).
+  - Step 7 must be rerun for both samples.
+  - `fig7.py` and `fig8.py` now take the two samples from the long table and order them by
+    GC from `gc_per_sample.tsv`. They no longer name the samples in the code.
+
 ## 1.4.0 — 2026-12-08
 
 - **`BRACKEN_THRESHOLD` removed**; `run_bracken.sh` no longer passes `-t`, so Bracken uses its

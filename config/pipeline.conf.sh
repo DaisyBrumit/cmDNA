@@ -15,7 +15,7 @@ export CONFIG_DIR
 source "${CONFIG_DIR}/paths.conf.sh"
 
 export PIPELINE_NAME="cmDNA"
-export PIPELINE_CONFIG_VERSION="1.4.0"      # bump when any value below changes
+export PIPELINE_CONFIG_VERSION="1.5.0"      # bump when any value below changes
 
 # -----------------------------------------------------------------------------
 # Samples
@@ -105,7 +105,12 @@ export GC_TABLE="${OUT_ROOT}/06_tables/gc_per_sample.tsv"   # sample  mean_gc  n
 #    The spread across seeds is the artifact-only noise at each genus.
 #    Seeds as in UNCC's 06_power_shuffles.sbatch: R1 = seed, R2 = seed + 100.
 # -----------------------------------------------------------------------------
-export GCPOWER_SAMPLES="CTC_1204_PLASMA_1 HBC2_PM_PLASMA_1"   # low-GC, high-GC plasma (manuscript)
+# Two non-host-depleted plasma libraries spanning this pipeline's plasma GC range (step 6,
+# host-removed reads): CTC_1204_PLASMA_2_2ND 0.4352 (patient) and HBC1_PM_PLASMA_2_2ND 0.4468
+# (healthy), 1.2 points apart. Both non-depleted, so enrichment doesn't differ between them.
+# UNCC's pair (CTC_1204_PLASMA_1, HBC2_PM_PLASMA_1) was 0.458 vs 0.484 on their unclipped reads
+# but is 0.431 vs 0.433 here. Figs 7-8 order the two samples by GC.
+export GCPOWER_SAMPLES="CTC_1204_PLASMA_2_2ND HBC1_PM_PLASMA_2_2ND"   # low-GC, high-GC plasma
 export GCPOWER_N_SEEDS=20
 export GCPOWER_R2_SEED_OFFSET=100
 
