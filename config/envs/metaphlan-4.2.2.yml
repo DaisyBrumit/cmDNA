@@ -1,0 +1,9 @@
+# MetaPhlAn 4.2.2 (the version of UNCC's profiles; database mpa_vJun23_CHOCOPhlAnSGB_202307,
+# installed by make_metaphlan_arrays.sh). bowtie2 comes with it.
+# conda env create -f metaphlan-4.2.2.yml   then lock it (config/README.md, "Locking environments")
+name: cmdna-metaphlan-4.2.2
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - metaphlan=4.2.2

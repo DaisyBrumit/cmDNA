@@ -1,0 +1,9 @@
+# Java 17 for the synthetic GC=0.458 reads (step 8): UNCC's RandomReadGenerator.java uses
+# java.util.random's L64X128MixRandom, available from Java 17. The run checks that this build
+# regenerates UNCC's pilot reads byte for byte (SHA-256s in pipeline.conf.sh).
+# Tested: openjdk 17.0.21.1 (conda-forge) reproduces the pilot checksums.
+name: cmdna-java-17
+channels:
+  - conda-forge
+dependencies:
+  - openjdk=17

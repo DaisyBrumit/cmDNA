@@ -24,8 +24,11 @@ and hard-code nothing.
 | Trimming | Trimmomatic | 0.39 | `ILLUMINACLIP:adapters.fasta:2:30:10 SLIDINGWINDOW:4:20 LEADING:20 TRAILING:20 MINLEN:50`, `-validatePairs` |
 | Host removal | Hostile (bowtie2) | 2.0.0 (2.5.4) | index `human-t2t-hla` |
 | Classification | Kraken2 | 2.1.3 | `k2_standard_20251015`, confidence 0, paired |
-| Abundance | Bracken | 2.9 | 100-mer distribution, threshold 0, genus level |
+| Abundance | Bracken | 2.9 | 100-mer distribution, genus level; threshold not set (Bracken 2.9 default, 0) |
 | Shuffled control | Python per-base shuffle | n/a | 1-mer, seeds 1 (R1) and 2 (R2) |
+| Random-DNA database (step 9) | kraken2-build / bracken-build | 2.1.3 / 2.9 | 26 taxa, 2.6e10 bp, seed 20261006, `--no-masking`, 100-mers |
+| MetaPhlAn (step 10) | MetaPhlAn (bowtie2) | 4.2.2 | `mpa_vJun23_CHOCOPhlAnSGB_202307`, both mates, `--offline` |
+| Synthetic reads (step 8) | Java (UNCC's `RandomReadGenerator`) | openjdk 17 | 10M pairs, GC 0.458, seeds 20260618/20260619; pilot checked against UNCC's SHA-256s |
 | Analysis / figures | Python 3.11 | numpy, pandas, scipy, matplotlib | versions fixed by the lockfile |
 
 ## Setting up on a new cluster
@@ -51,9 +54,11 @@ and hard-code nothing.
    |---|---|
    | `cmdna-trimmomatic-0.39` | step 1, trimming |
    | `cmdna-hostile-2.0.0` | step 2, host removal |
-   | `cmdna-kraken2-2.1.3` | step 3 and 5b (`--shuffled`) |
-   | `cmdna-bracken-2.9` | step 4 and 5c (`--shuffled`) |
-   | `cmdna-analysis` | step 5 (shuffling), count tables and figures |
+   | `cmdna-kraken2-2.1.3` | steps 3, 5b, 7b, 8b, 9b; building the step 9 database |
+   | `cmdna-bracken-2.9` | steps 4, 5c, 7c, 8c, 9c; the step 9 Bracken distribution |
+   | `cmdna-analysis` | steps 5–7 (shuffling, GC), step 8 statistics, count tables and figures |
+   | `cmdna-java-17` | step 8, synthetic reads |
+   | `cmdna-metaphlan-4.2.2` | step 10, MetaPhlAn |
 
 4. **Kraken2 database** (~78 GB download, ~95 GB unpacked):
    ```bash
@@ -75,7 +80,8 @@ and hard-code nothing.
 `kraken2` already has a lockfile. The first time each other env is built on the cluster, run
 `bash scripts/setup_envs.sh --lock` and commit `config/envs/locks/`. After that everyone
 rebuilds those envs from the lockfiles, and `setup_envs.sh` / `check_config.sh` flag any env
-that no longer matches. This matters most for `cmdna-analysis`: its yml pins only Python 3.11.
+that no longer matches. This matters most for `cmdna-analysis` (its yml pins only Python 3.11)
+and `cmdna-java-17` (only the major version; the step 8 pilot check guards the reads).
 
 ## Using the config in a pipeline script
 
@@ -88,9 +94,8 @@ kraken2 --db "$KRAKEN2_DB" --threads "$KRAKEN2_THREADS" $KRAKEN2_FLAGS ...
 ```
 Submit arrays with `--array=0-$(( $(cmdna_n_samples) - 1 ))`.
 
-## Open decision
+## Adapter clipping
 
-`TRIM_ADAPTER_CLIP` in `pipeline.conf.sh` is set to `1` (clip adapters, as the original JHU
-run did). UNCC's reproduction did not clip adapters, and that is the main suspect for its
-5–51× higher retained read counts. Confirm this setting once the no-clip comparison runs are
-finished. See `CHANGELOG.md`.
+Adapters are always clipped (`ILLUMINACLIP`, then quality trimming), as in the JHU original
+run and the manuscript. Earlier versions had a switch to skip clipping, to compare with UNCC's
+reproduction (which didn't clip, and kept 5–51× more reads); it was removed in 1.3.0.

@@ -14,6 +14,8 @@
 #   sbatch make_kraken_arrays.sh --shuffled      # the shuffled reads (step 5), same settings
 #   sbatch make_kraken_arrays.sh --shuffled 3,7
 #   sbatch make_kraken_arrays.sh --gcpower       # the GC noise-floor shuffles (step 7)
+#   sbatch make_kraken_arrays.sh --synthetic     # the synthetic GC=0.458 reads (step 8)
+#   sbatch make_kraken_arrays.sh --randomdb      # unshuffled reads vs the random-DNA database (step 9)
 #   bash   make_kraken_arrays.sh ...             # same, run directly on the login node
 #
 # Settings: config/pipeline.conf.sh (KRAKEN2_*), identical for both read sets
@@ -23,13 +25,17 @@
 #           (+ <sample>.output.txt.gz, per-read, gzipped)
 # Logs:     LOG_KRAKEN2/                                  LOG_KRAKEN2_SHUF/
 # --gcpower: GCPOWER_READS_DIR -> GCPOWER_DIR/kraken2, rows <sample>_seedNN, logs LOG_GCPOWER/kraken2/
+# --synthetic: SYNTH_READS_DIR -> SYNTH_DIR/kraken2, one row SYNTH_NAME, logs LOG_SYNTH/kraken2/
 # =============================================================================
-# --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles
+# --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles;
+# --synthetic: the step 8 synthetic GC=0.458 reads; --randomdb: step 9, unshuffled reads vs the random-DNA database
 SET=unshuffled
 case "$1" in
 	--shuffled) SET=shuffled; shift ;;
 	--gcpower)  SET=gcpower;  shift ;;
-	--*) echo "Error: unknown option $1 (use --shuffled or --gcpower)"; exit 1 ;;
+	--synthetic) SET=synthetic; shift ;;
+	--randomdb)  SET=randomdb;  shift ;;
+	--*) echo "Error: unknown option $1 (use --shuffled, --gcpower, --synthetic or --randomdb)"; exit 1 ;;
 esac
 
 # Find this folder. Under sbatch, SLURM runs a copy of this script from its spool
@@ -58,9 +64,23 @@ cmdna_require_pkg "$KRAKEN2_ENV" kraken2 "$KRAKEN2_VERSION" || exit 1
 for f in hash.k2d opts.k2d taxo.k2d; do
 	[ -s "${KRAKEN2_DB}/$f" ] || { echo "Error: ${KRAKEN2_DB}/$f not found"; exit 1; }
 done
-# hash.k2d size identifies the 2025-10-15 Standard build (full md5: config/check_config.sh --md5)
-size=$(stat -c %s "${KRAKEN2_DB}/hash.k2d" 2>/dev/null)
-[ "$size" = "100957821836" ] || { echo "Error: hash.k2d is $size bytes, expected 100957821836 for $KRAKEN2_DB_NAME"; exit 1; }
+if [ "$CMDNA_SET" = "randomdb" ]; then
+	# The October 2026 build (or a make_random_db.sh rebuild): both record hash.k2d's md5 when
+	# finished. Check that md5, the Bracken distribution and the taxon split before classifying.
+	# (Full rehash of the 46 GB hash.k2d: config/check_config.sh --md5.)
+	[ -s "${KRAKEN2_DB}/hash.k2d.md5" ] || { echo "Error: ${KRAKEN2_DB}/hash.k2d.md5 not found (unfinished build?)"; exit 1; }
+	got=$(awk '{print $1; exit}' "${KRAKEN2_DB}/hash.k2d.md5")
+	[ "$got" = "$RANDOMDB_HASH_MD5" ] || { echo "Error: random-DNA database hash.k2d md5 is $got, config expects $RANDOMDB_HASH_MD5"; exit 1; }
+	[ -s "${KRAKEN2_DB}/database${BRACKEN_READ_LEN}mers.kmer_distrib" ] || { echo "Error: ${KRAKEN2_DB}/database${BRACKEN_READ_LEN}mers.kmer_distrib not found"; exit 1; }
+	cmp -s "${RANDOMDB_DIR}/taxon_manifest.tsv" "$RANDOMDB_MANIFEST" \
+		|| { echo "Error: ${RANDOMDB_DIR}/taxon_manifest.tsv missing or differs from $RANDOMDB_MANIFEST"; exit 1; }
+	echo "	Random-DNA database: hash.k2d md5 $got (as expected); taxon split matches reference/random_db"
+	mkdir -p "$TABLE_DIR" && cp "$RANDOMDB_MANIFEST" "$TABLE_DIR/random_db_taxa.tsv"   # bp per genus, Fig 9C
+else
+	# hash.k2d size identifies the 2025-10-15 Standard build (full md5: config/check_config.sh --md5)
+	size=$(stat -c %s "${KRAKEN2_DB}/hash.k2d" 2>/dev/null)
+	[ "$size" = "100957821836" ] || { echo "Error: hash.k2d is $size bytes, expected 100957821836 for $KRAKEN2_DB_NAME"; exit 1; }
+fi
 
 missing=0
 while IFS=$'\t' read -r sample r1 r2; do

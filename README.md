@@ -2,14 +2,18 @@
 
 A reproducible pipeline for the USC circulating microbial DNA (cmDNA) study. It takes
 40 paired-end blood samples from raw reads through trimming, host read removal,
-taxonomic classification and abundance estimation, plus two shuffled-read controls and
-GC content. Count tables and figures come next (not built yet).
+taxonomic classification and abundance estimation, plus two shuffled-read controls, GC
+content, a synthetic-read GC control, a random-DNA reference database and MetaPhlAn.
+Figures are made by `scripts/figure_generation/make_figures.sh` (see "Figures" below).
 
 ```
 raw FASTQ → 1 Trimmomatic 0.39 → 2 Hostile 2.0.0 ─┬→ 3 Kraken2 2.1.3 → 4 Bracken 2.9      (real reads)
                                                    ├→ 5 shuffle → 5b Kraken2 → 5c Bracken  (shuffled control)
                                                    ├→ 6 GC content per sample
                                                    └→ 7 GC shuffles (2 samples × 20 seeds) → 7b Kraken2 → 7c Bracken
+                                                   ├→ 9b Kraken2 vs random-DNA database (9a) → 9c Bracken
+                                                   └→ 10 MetaPhlAn 4.2.2
+8 synthetic GC=0.458 reads (no input needed) → 8b Kraken2 → 8c Bracken → comparison with TCGA
 ```
 
 All software versions, databases and parameters are fixed in [`config/`](config/README.md).
@@ -18,11 +22,11 @@ Every script reads its settings from there and hard-codes nothing.
 | Folder | Contents |
 |---|---|
 | `config/` | Versions, databases, parameters, sample sheet, site paths. Details: [`config/README.md`](config/README.md) |
-| `scripts/preprocessing/` | SLURM scripts for steps 1–7 (`make_*` submits, `run_*` is one array task) |
+| `scripts/preprocessing/` | SLURM scripts for steps 1–10 (`make_*` submits, `run_*` is one array task); `java/` holds UNCC's synthetic-read generator |
 | `scripts/setup_envs.sh` | Creates and checks the conda environments |
-| `scripts/tests/` | Tests for the shuffler and the GC tools |
-| `scripts/figure_generation/` | Count tables and manuscript figures (to come) |
-| `reference/` | TCGA genus counts and metadata, checksummed ([`reference/README.md`](reference/README.md)) |
+| `scripts/tests/` | Tests for the shuffler, the GC tools, step 8 and the step 9 generator (with UNCC's results in `tests/data/`) |
+| `scripts/figure_generation/` | Figure inputs and manuscript figures (UNCC's analyses; inputs are the Bracken combined tables) |
+| `reference/` | TCGA genus counts and metadata (Sepich-Poore et al. 2024), the random-DNA database's taxon split ([`reference/README.md`](reference/README.md)) |
 | `data/`, `logs/` | Outputs and SLURM logs (not tracked by git) |
 | `figures/`, `documents/` | Rendered figures; methods text and notes |
 
@@ -44,8 +48,8 @@ cd cmDNA
 |---|---|
 | `CMDNA_ROOT` | this clone |
 | `RAW_FASTQ_DIR` | the raw paired FASTQs listed in `config/samples.tsv` |
-| `OUT_ROOT` | where outputs go (`01_trimmed/` … `07_gc_shuffles/`) |
-| `DB_ROOT` | where the Kraken2 database lives |
+| `OUT_ROOT` | where outputs go (`01_trimmed/` … `10_metaphlan/`) |
+| `DB_ROOT` | where the databases live: Kraken2 standard, the random-DNA database (step 9), MetaPhlAn (step 10) |
 | `HOSTILE_CACHE_DIR` | where the Hostile index lives (fetched automatically if missing) |
 | `LOG_ROOT` | where logs go (default `CMDNA_ROOT/logs`) |
 
@@ -55,7 +59,8 @@ bash scripts/setup_envs.sh           # creates any that are missing, then checks
 bash scripts/setup_envs.sh --check   # check only
 ```
 This makes `cmdna-trimmomatic-0.39`, `cmdna-hostile-2.0.0`, `cmdna-kraken2-2.1.3`,
-`cmdna-bracken-2.9` and `cmdna-analysis` (Python 3.11 for shuffling, GC and figures). The
+`cmdna-bracken-2.9`, `cmdna-analysis` (Python 3.11 for shuffling, GC, statistics and figures)
+`cmdna-java-17` (step 8's read generator) and `cmdna-metaphlan-4.2.2` (step 10). The
 first time an env is built, `bash scripts/setup_envs.sh --lock` writes its lockfile to
 `config/envs/locks/`. Commit those so everyone else gets exactly the same packages.
 
@@ -101,6 +106,7 @@ there means the run can't be tied to an exact code version, so commit first.
   so rerun the full step (or the combine) afterwards.
 
 ### Step 1. Trim adapters and low-quality bases
+Adapters are always clipped (`ILLUMINACLIP`), then low-quality bases are trimmed.
 ```bash
 sbatch make_trim_arrays.sh
 ```
@@ -114,7 +120,8 @@ Output: `02_host_removed/<sample>.clean_{1,2}.fastq.gz` and `<sample>.hostile.js
 Logs: `logs/02_hostile/`. If the index isn't downloaded yet, a fetch job runs first and the
 array waits for it.
 
-**Steps 3, 5, 6 and 7 all start from step 2's output, so they can run at the same time.**
+**Steps 3, 5, 6, 7, 9b and 10 all start from step 2's output, so they can run at the same time.
+Step 8 needs no input and can run any time.**
 
 ### Step 3. Classify reads (Kraken2)
 ```bash
@@ -129,7 +136,9 @@ sbatch make_bracken_arrays.sh
 ```
 Output: `04_bracken/G/<sample>.bracken`, then **`04_bracken/G_bracken_combined.tsv`** (all 40
 samples; a combine job runs automatically once every task succeeds). Logs: `logs/04_bracken/`.
-Settings are the same as UNCC's: 100-mer distribution, genus level, threshold 0.
+Settings: 100-mer distribution, genus level. No threshold is passed, so Bracken uses its default:
+0 for the `bracken` 2.9 command (as in the manuscript methods and UNCC's runs). Bracken's README
+says 10, but that is the default of the inner `est_abundance.py`, which `bracken` overrides.
 
 ### Step 5. Shuffled-read control
 Shuffles the bases within every host-removed read (seeds 1 for R1, 2 for R2), keeping read
@@ -166,6 +175,65 @@ After step 6, check that the two samples are still the low- and high-GC plasma s
 (they were picked from UNCC's reads). If not, change `GCPOWER_SAMPLES` in `config/pipeline.conf.sh`
 and record the change in `config/CHANGELOG.md`.
 
+### Step 8. Synthetic GC=0.458 reads (July 2026 Fig 7)
+Generates 10 million random read pairs with no biological signal: GC 0.458 (as in the cmDNA
+reads), lengths 50–150, no Ns. Then it classifies them like any other sample and compares the
+genus profile with pooled TCGA counts for each of the 33 cancer types. If random DNA alone
+correlates with a cancer's profile, that agreement says nothing about biology.
+```bash
+sbatch make_synthetic_reads.sh                 # 8:  generate  -> 08_synthetic/reads/   (needs no other step)
+sbatch make_kraken_arrays.sh --synthetic       # 8b: Kraken2   -> 08_synthetic/kraken2/  (after 8)
+sbatch make_bracken_arrays.sh --synthetic      # 8c: Bracken   -> 08_synthetic/bracken/  (after 8b)
+```
+- **Reads:** UNCC's Java generator, unchanged, with their seeds (20260618 for R1, 20260619
+  for R2). The job first regenerates UNCC's 100,000-pair pilot and **stops unless it is
+  byte-identical to theirs**. Then it writes the full reads, validates them (pairing, bases,
+  lengths, GC within 0.458 ± 0.002) and records their SHA-256s. It takes about 20–30 minutes.
+- **Comparison:** step 8c also runs `synthetic_vs_tcga.py`, which writes
+  **`06_tables/synthetic_vs_tcga.tsv`** (per cancer type: Spearman, Pearson, OLS slope, BH
+  q-values; Fig 7A, with TCGA-LUAD as Fig 7B) plus a positive-only version and the genus-name
+  matching. Its log says whether the Bracken counts are identical to UNCC's July 2026 run.
+  They should be, since the reads, database and settings are the same.
+- Logs: `logs/08_synthetic/` (plus `kraken2/` and `bracken/` inside it).
+
+### Step 9. Random-DNA reference database (manuscript Fig 9)
+Builds a Kraken2 database from nothing but random DNA: 26 fictional genera (A–Z, one species
+each), represented unequally by 26,000 random 1-Mbp sequences (2.6 × 10¹⁰ bp; log-normal
+weights; NumPy seed 20261006). Then classifies the real host-removed reads against it. Any
+structure in the result (separation by specimen type, counts tracking each genus's share of
+the database) can't be biology, because none of the genera exist.
+```bash
+sbatch make_kraken_arrays.sh --randomdb        # 9b: Kraken2, host-removed reads -> 09_random_db/kraken2/  (after 2)
+sbatch make_bracken_arrays.sh --randomdb       # 9c: Bracken                    -> 09_random_db/bracken/   (after 9b)
+```
+- **Database:** the October 2026 build from the daisy-cmdna-verification work, already at
+  `DB_ROOT/synthetic_kraken_daisy/random_db_2.6e10_lognormal_seed20261006/kraken_db` (the
+  database behind the manuscript's Fig 9). Before submitting, 9b checks its recorded
+  `hash.k2d` md5 (`ca292ea3…`), its Bracken distribution and its taxon split against
+  `reference/random_db/taxon_manifest.tsv`, and copies the split (base pairs per genus, Fig 9C's
+  x-axis) to `06_tables/random_db_taxa.tsv`. `bash config/check_config.sh --md5` rehashes it.
+- **Rebuilding it (9a, only at a site without that database):** `sbatch make_random_db.sh`. One job, up to 72 hours, 128 GB memory, about 100 GB of disk at its peak
+  (46 GB once finished), in `RANDOMDB_DIR` under `DB_ROOT`. It generates the library with
+  `make_random_kraken_db.py` (the generator from your October 2026 build, unchanged) and
+  **stops unless the taxon split matches** `reference/random_db/taxon_manifest.tsv`. Then it
+  runs `kraken2-build --no-masking` and `bracken-build` (100-mers) with the pinned Kraken2 and
+  Bracken envs, deletes the library, and writes `hash.k2d.md5` last. If the database is
+  already built, it does nothing. It also copies the taxon split, with base pairs per genus
+  (Fig 9C's x-axis), to `06_tables/random_db_taxa.tsv`.
+- **Classification (9b/9c):** the same Kraken2/Bracken scripts and settings as step 3/4,
+  with only the database swapped.
+- Logs: `logs/09_random_db/` (plus `kraken2/` and `bracken/` inside it).
+
+### Step 10. MetaPhlAn (manuscript Table 3)
+Marker-gene profiles of the host-removed reads, as an independent check on Kraken2.
+MetaPhlAn 4.2.2 with database `mpa_vJun23_CHOCOPhlAnSGB_202307`, as in UNCC's profiles.
+```bash
+sbatch make_metaphlan_arrays.sh                # 10: -> 10_metaphlan/<sample>_profile.txt, metaphlan_merged.tsv
+```
+If the database isn't in `METAPHLAN_DB_DIR` yet, an install job downloads it first (~20 GB)
+and the array waits for it. A merge job combines the 40 profiles once every task succeeds.
+Logs: `logs/10_metaphlan/`.
+
 ### Summary
 
 | Step | Command | Run after | Main output (under `OUT_ROOT`) |
@@ -181,6 +249,13 @@ and record the change in `config/CHANGELOG.md`.
 | 7 | `sbatch make_shuffle_arrays.sh --gcpower` | 2 | `07_gc_shuffles/reads/` |
 | 7b | `sbatch make_kraken_arrays.sh --gcpower` | 7 | `07_gc_shuffles/kraken2/` |
 | 7c | `sbatch make_bracken_arrays.sh --gcpower` | 7b | `07_gc_shuffles/bracken/`, `06_tables/gc_shuffles_long.tsv.gz` |
+| 8 | `sbatch make_synthetic_reads.sh` | n/a | `08_synthetic/reads/` |
+| 8b | `sbatch make_kraken_arrays.sh --synthetic` | 8 | `08_synthetic/kraken2/` |
+| 8c | `sbatch make_bracken_arrays.sh --synthetic` | 8b | `08_synthetic/bracken/`, `06_tables/synthetic_vs_tcga.tsv` |
+| 9a | `sbatch make_random_db.sh` (only to rebuild) | n/a | random-DNA database in `DB_ROOT/synthetic_kraken_daisy/` |
+| 9b | `sbatch make_kraken_arrays.sh --randomdb` | 2 | `09_random_db/kraken2/` |
+| 9c | `sbatch make_bracken_arrays.sh --randomdb` | 9b | `09_random_db/bracken/G_bracken_combined.tsv` |
+| 10 | `sbatch make_metaphlan_arrays.sh` | 2 | `10_metaphlan/metaphlan_merged.tsv` |
 
 ### Starting part-way through
 
@@ -197,16 +272,32 @@ with reads made at the settings in `config/`, or the results won't match this pi
 conda activate cmdna-analysis
 python scripts/tests/test_shuffle_reads.py   # shuffler: seeded, keeps pairing, same output as UNCC's script
 python scripts/tests/test_gc_tools.py        # GC table and GC-shuffle long table
+python scripts/tests/test_synthetic_vs_tcga.py   # step 8 statistics reproduce UNCC's Fig 7 table
+python scripts/tests/test_random_db.py      # step 9 generator reproduces the October 2026 taxon split
+
+conda activate cmdna-java-17
+bash scripts/tests/test_synthetic_reads.sh   # step 8 generator reproduces UNCC's pilot reads byte for byte
 ```
+
+## Figures
+
+After steps 4, 5, 7, 8 (with `make_bracken_arrays.sh --synthetic`) and 9b:
+```bash
+cd scripts/figure_generation && bash make_figures.sh     # or sbatch make_figures.sh
+```
+It reads every Bracken result from that run's `G_bracken_combined.tsv`, the table written by
+Bracken's own `combine_bracken_outputs.py`. It builds the remaining inputs in
+`data/figure_inputs/` and writes the figures to `figures/`. The scripts are UNCC's analyses,
+with paths and Bracken input reading updated. `figN.py` makes manuscript Figure N (`figN.png`). `scripts/figure_generation/README.md` has the full map and the
+equivalence check.
 
 ## Not built yet
 
-- Count tables and manuscript figures (`scripts/figure_generation/`).
-- The synthetic GC = 0.458 read workflow (July 2026 Fig 7).
-- Lockfiles for the Bracken and analysis envs (run `setup_envs.sh --lock` on the cluster, then commit).
+- Scripts for manuscript Tables 1–3.
+- Lockfiles for the Bracken, analysis, Java and MetaPhlAn envs (run `setup_envs.sh --lock` on the cluster, then commit).
 
-## Open decision
+## Adapter clipping
 
-`TRIM_ADAPTER_CLIP=1` (clip adapters, as the original JHU run did). UNCC's reproduction did not
-clip adapters, which is the main suspect for its 5–51× higher retained read counts. Confirm
-this once the no-clip comparison runs are done. See `config/CHANGELOG.md`.
+Step 1 always clips adapters (`ILLUMINACLIP:adapters.fasta:2:30:10`) before quality trimming,
+as in the JHU original run. UNCC's reproduction didn't clip adapters and kept 5–51× more
+reads; this pipeline has no option to do that (removed in config 1.3.0).

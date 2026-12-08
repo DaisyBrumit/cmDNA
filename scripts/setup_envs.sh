@@ -5,7 +5,7 @@
 # config/envs/ changes. Safe to re-run: existing environments are left alone.
 #
 #   bash scripts/setup_envs.sh                     # create any missing envs, then check all
-#   bash scripts/setup_envs.sh kraken2 bracken analysis   # only these (name or prefix)
+#   bash scripts/setup_envs.sh kraken2 bracken analysis   # only these (name or prefix; java for step 8)
 #   bash scripts/setup_envs.sh --check             # check only, create nothing
 #   bash scripts/setup_envs.sh --lock              # also write lockfiles for envs without one
 #
@@ -34,7 +34,7 @@ for a in "$@"; do
 done
 
 # env name -> spec file stem (config/envs/<stem>.yml, locks/<stem>.linux-64.explicit.txt)
-ALL_ENVS=("$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV")
+ALL_ENVS=("$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV" "$JAVA_ENV" "$METAPHLAN_ENV")
 stem() { echo "${1#cmdna-}"; }
 
 # pinned package versions each env must have ("package=version"; python: major.minor)
@@ -44,6 +44,8 @@ pins() {
 		"$HOSTILE_ENV")     echo "hostile=$HOSTILE_VERSION bowtie2=$HOSTILE_BOWTIE2_VERSION" ;;
 		"$KRAKEN2_ENV")     echo "kraken2=$KRAKEN2_VERSION" ;;
 		"$BRACKEN_ENV")     echo "bracken=$BRACKEN_VERSION" ;;
+		"$JAVA_ENV")        echo "openjdk=$JAVA_MAJOR_VERSION" ;;
+		"$METAPHLAN_ENV")   echo "metaphlan=$METAPHLAN_VERSION" ;;
 		"$ANALYSIS_ENV")    echo "python=$(awk -F= '/- python=/{print $2}' "${ENV_DIR}/analysis.yml") numpy= pandas= scipy= matplotlib=" ;;
 	esac
 }

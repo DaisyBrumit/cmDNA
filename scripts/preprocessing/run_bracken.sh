@@ -12,16 +12,16 @@ echo "bracken $(conda list '^bracken$' | awk '$1=="bracken"{print $2}')  ($(comm
 report="${KRAKEN2_OUT_DIR}/${sample}.report.txt"
 echo "Read set: $CMDNA_SET"
 echo "Kraken2 report: $report"
-echo "Read length / threshold: $BRACKEN_READ_LEN / $BRACKEN_THRESHOLD  (database${BRACKEN_READ_LEN}mers.kmer_distrib)"
+echo "Read length: $BRACKEN_READ_LEN  (database${BRACKEN_READ_LEN}mers.kmer_distrib); threshold: Bracken default"
 
 for L in $BRACKEN_LEVELS; do
 	mkdir -p "${BRACKEN_OUT_DIR}/${L}"
-	# -r and -t are passed explicitly so they can't drift with Bracken's defaults.
+	# -r is passed explicitly; -t is left to Bracken's default (0 for `bracken` 2.9, see the config).
 	# -w keeps Bracken's kraken-style report out of the Kraken2 folder (it doesn't change the .bracken file).
 	bracken -d "$KRAKEN2_DB" -i "$report" \
 		-o "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken" \
 		-w "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken_report.txt" \
-		-r "$BRACKEN_READ_LEN" -l "$L" -t "$BRACKEN_THRESHOLD"
+		-r "$BRACKEN_READ_LEN" -l "$L"
 	status=$?
 	if [ $status -ne 0 ] || [ ! -s "${BRACKEN_OUT_DIR}/${L}/${sample}.bracken" ]; then
 		echo "Error: bracken failed for $sample at level $L (status $status)"; exit 1

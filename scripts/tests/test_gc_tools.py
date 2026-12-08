@@ -67,30 +67,39 @@ def main():
         check(p.returncode != 0, "combine refuses duplicate samples")
 
         print("build_gc_shuffle_table.py")
-        bdir = os.path.join(t, "bracken"); os.makedirs(bdir)
         sheet = os.path.join(t, "sheet.tsv")
+        names = [f"{src}_seed{k:02d}" for src in ("LOW", "HIGH") for k in (1, 2, 3)]
         with open(sheet, "w") as fh:
             fh.write("sample\tsource\tseed\n")
-            for src in ("LOW", "HIGH"):
-                for k in (1, 2, 3):
-                    name = f"{src}_seed{k:02d}"
-                    fh.write(f"{name}\t{src}\t{k}\n")
-                    with open(os.path.join(bdir, name + ".bracken"), "w") as b:
-                        b.write("name\ttaxonomy_id\ttaxonomy_lvl\tkraken_assigned_reads\tadded_reads\tnew_est_reads\tfraction_total_reads\n")
-                        b.write(f"Homo\t9605\tG\t1\t0\t{100 * k}\t0.9\nBacillus\t1386\tG\t0\t0\t{k}\t0.1\n")
+            for name in names:
+                src, k = name.split("_seed")
+                fh.write(f"{name}\t{src}\t{int(k)}\n")
+
+        def combined(path, samples):
+            # the layout combine_bracken_outputs.py writes for <sample>.bracken inputs
+            with open(path, "w") as b:
+                b.write("name\ttaxonomy_id\ttaxonomy_lvl\t" + "\t".join(
+                    f"{n}.bracken_num\t{n}.bracken_frac" for n in samples) + "\n")
+                for genus, taxid, per_seed in (("Homo", 9605, 100), ("Bacillus", 1386, 1)):
+                    b.write(f"{genus}\t{taxid}\tG\t" + "\t".join(
+                        f"{per_seed * int(n[-2:])}\t0.5" for n in samples) + "\n")
+
+        comb = os.path.join(t, "G_bracken_combined.tsv")
+        combined(comb, names)
         long_out = os.path.join(t, "long.tsv.gz")
-        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--bracken-dir", bdir,
+        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--combined", comb,
                 "--n-seeds", "3", "--out", long_out)
-        check(p.returncode == 0, "builds the long table")
+        check(p.returncode == 0, "builds the long table from a Bracken combined table")
         rows = list(csv.DictReader(gzip.open(long_out, "rt"), delimiter="\t"))
         check(list(rows[0].keys()) == ["sample", "seed", "genus", "count"], "columns sample, seed, genus, count (UNCC layout)")
-        check(len(rows) == 12 and rows[0] == {"sample": "HIGH", "seed": "1", "genus": "Homo", "count": "100"},
-              "one row per sample x seed x genus, using new_est_reads")
-        os.remove(os.path.join(bdir, "LOW_seed02.bracken"))
-        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--bracken-dir", bdir,
+        check(len(rows) == 12 and rows[0] == {"sample": "HIGH", "seed": "1", "genus": "Homo", "count": "100"}
+              and rows[-1] == {"sample": "LOW", "seed": "3", "genus": "Bacillus", "count": "3"},
+              "one row per sample x seed x genus, using the *_num (new_est_reads) columns")
+        combined(comb, [n for n in names if n != "LOW_seed02"])
+        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--combined", comb,
                 "--n-seeds", "3", "--out", long_out)
-        check(p.returncode != 0 and "missing" in p.stderr, "fails if any replicate is missing")
-        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--bracken-dir", bdir,
+        check(p.returncode != 0 and "missing" in p.stderr, "fails if any replicate is missing from the table")
+        p = run(os.path.join(PRE, "build_gc_shuffle_table.py"), "--sheet", sheet, "--combined", comb,
                 "--n-seeds", "20", "--out", long_out)
         check(p.returncode != 0, "fails if the sheet doesn't have seeds 1..n")
 

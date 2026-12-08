@@ -15,7 +15,7 @@ export CONFIG_DIR
 source "${CONFIG_DIR}/paths.conf.sh"
 
 export PIPELINE_NAME="cmDNA"
-export PIPELINE_CONFIG_VERSION="1.1.0"      # bump when any value below changes
+export PIPELINE_CONFIG_VERSION="1.4.0"      # bump when any value below changes
 
 # -----------------------------------------------------------------------------
 # Samples
@@ -30,17 +30,12 @@ export READ_LENGTH=150                              # sequenced length, 2 x 150 
 export TRIMMOMATIC_VERSION="0.39"
 export TRIMMOMATIC_ENV="cmdna-trimmomatic-0.39"
 export TRIM_THREADS=6
-# DECISION PENDING (runs B/C): the original JHU run clipped adapters, UNCC's run did not.
-# 1 = clip adapters (JHU original; standard practice). 0 = no clipping (UNCC reproduction).
-export TRIM_ADAPTER_CLIP=1
+# Adapters are always clipped (ILLUMINACLIP), as in the JHU original run and the manuscript.
+# There is no option to skip it: see CHANGELOG 1.3.0.
 export TRIM_ADAPTERS="${CONFIG_DIR}/adapters.fasta"  # copy of /data/taldere1/blood_microbiome_usc/adapters.fasta
 export TRIM_ILLUMINACLIP="ILLUMINACLIP:${TRIM_ADAPTERS}:2:30:10"
 export TRIM_QUALITY_STEPS="SLIDINGWINDOW:4:20 LEADING:20 TRAILING:20 MINLEN:50"
-if [ "$TRIM_ADAPTER_CLIP" = "1" ]; then
-	export TRIM_STEPS="${TRIM_ILLUMINACLIP} ${TRIM_QUALITY_STEPS}"
-else
-	export TRIM_STEPS="${TRIM_QUALITY_STEPS}"
-fi
+export TRIM_STEPS="${TRIM_ILLUMINACLIP} ${TRIM_QUALITY_STEPS}"
 export TRIM_EXTRA_ARGS="-validatePairs"
 
 # -----------------------------------------------------------------------------
@@ -82,7 +77,10 @@ export BRACKEN_ENV="cmdna-bracken-2.9"
 # sequenced length, so 100 sits closer to the reads Kraken2 actually classifies.
 # Also Bracken's default, and what UNCC used (the original JHU run used 150).
 export BRACKEN_READ_LEN=100
-export BRACKEN_THRESHOLD=0
+# Threshold (-t): not set. Bracken runs with its own default. For the pinned `bracken` 2.9 command
+# that is 0 (THRESHOLD=0 in the wrapper; its help says "default: 0"). Bracken's README gives 10,
+# but that is est_abundance.py's own default, which the `bracken` command always overrides.
+# Each Bracken log records the value used (the est_abundance.py line ends in -t <n>).
 export BRACKEN_LEVELS="G"            # genus (manuscript tables). Add e.g. "P C O F G S" if needed.
 
 # -----------------------------------------------------------------------------
@@ -112,7 +110,69 @@ export GCPOWER_N_SEEDS=20
 export GCPOWER_R2_SEED_OFFSET=100
 
 # -----------------------------------------------------------------------------
-# 8. Analysis / figures (Python)
+# 8. Synthetic GC=0.458 reads (July 2026 Fig 7): 10 million random read pairs with no
+#    biological signal, at the cmDNA reads' GC, classified with the same Kraken2/Bracken
+#    settings, then compared with pooled TCGA genus counts for each cancer type.
+#    Generator: UNCC's RandomReadGenerator.java (Java 17, L64X128MixRandom), unchanged.
+#    Per base p(A)=p(T)=0.271, p(G)=p(C)=0.229 (GC 0.458, set in the Java source); no Ns;
+#    length min(150, max(50, round(150 - E))), E ~ Exponential(mean 10.7); quality all 'I'.
+#    Before the full run, the job regenerates UNCC's 100,000-pair pilot and checks it
+#    against these SHA-256s, so the reads are byte-identical to UNCC's July 2026 run.
+# -----------------------------------------------------------------------------
+export JAVA_ENV="cmdna-java-17"
+export JAVA_MAJOR_VERSION=17
+export SYNTH_NAME="random_gc0458"
+export SYNTH_PAIRS=10000000
+export SYNTH_SEED_R1=20260618
+export SYNTH_SEED_R2=20260619
+export SYNTH_PILOT_PAIRS=100000
+export SYNTH_PILOT_SHA256_R1="1aa1199602f3ed580c622374d296d2d6950344117db6d7132c901300cd3d89b1"
+export SYNTH_PILOT_SHA256_R2="4c2ef20670dad46ce1d8103276d21dfe9572032152422e394f4b9e4e84526ce7"
+
+# -----------------------------------------------------------------------------
+# 9. Random-DNA Kraken2 database (manuscript Fig 9): 26 fictional genera A-Z (one species
+#    each), represented unequally (log-normal weights, sigma 1) by 26,000 random 1-Mbp
+#    sequences (2.6e10 bp, uniform bases, NumPy default_rng seed 20261006). Built with
+#    kraken2-build --no-masking and default k-mer/minimizer settings, plus a 100-mer Bracken
+#    distribution. The unshuffled host-removed reads are then classified against it with the
+#    same Kraken2/Bracken settings as everything else (--randomdb).
+#    The database used is the October 2026 build (daisy-cmdna-verification work), already on
+#    the cluster under DB_ROOT/synthetic_kraken_daisy/. Classification checks its hash.k2d md5
+#    and taxon split before running. make_random_db.sh rebuilds it from scratch (for a new site;
+#    it does nothing if the database exists) with make_random_kraken_db.py, unchanged, and stops
+#    unless the taxon split equals reference/random_db/taxon_manifest.tsv.
+# -----------------------------------------------------------------------------
+export RANDOMDB_SEED=20261006
+export RANDOMDB_N_TAXA=26
+export RANDOMDB_TOTAL_BP=2.6e10
+export RANDOMDB_SEQ_LEN=1000000
+export RANDOMDB_DISTRIBUTION=lognormal
+export RANDOMDB_SIGMA=1.0
+export RANDOMDB_GC=0.5
+export RANDOMDB_NAME="random_db_2.6e10_lognormal_seed20261006"
+export RANDOMDB_DIR="${DB_ROOT%/}/synthetic_kraken_daisy/${RANDOMDB_NAME}"
+export RANDOMDB_KRAKEN2_DB="${RANDOMDB_DIR}/kraken_db"
+export RANDOMDB_MANIFEST="${CMDNA_ROOT}/reference/random_db/taxon_manifest.tsv"
+export RANDOMDB_THREADS=48
+# hash.k2d md5 of the October 2026 build (kraken2-build from the Kraken2 2.1.2 module; Bracken
+# distribution from a Bracken source folder). Step 9b refuses any database whose recorded md5
+# differs. A rebuild with this pipeline's Kraken2 2.1.3 may differ: if so, set this to the new
+# md5 deliberately and note it in config/CHANGELOG.md.
+export RANDOMDB_HASH_MD5="ca292ea379d612714915bf8d8d3e2539"
+
+# -----------------------------------------------------------------------------
+# 10. MetaPhlAn (manuscript Table 3): marker-gene profiles of the host-removed reads, as an
+#     independent check on Kraken2. Version, database and flags as in UNCC's profiles
+#     (daisy-cmdna-verification/data/metaphlan/*_profile.txt headers).
+# -----------------------------------------------------------------------------
+export METAPHLAN_VERSION="4.2.2"
+export METAPHLAN_ENV="cmdna-metaphlan-4.2.2"
+export METAPHLAN_INDEX="mpa_vJun23_CHOCOPhlAnSGB_202307"
+export METAPHLAN_DB_DIR="${DB_ROOT%/}/metaphlan_vJun23"
+export METAPHLAN_THREADS=12
+
+# -----------------------------------------------------------------------------
+# 11. Analysis / figures (Python)
 # -----------------------------------------------------------------------------
 export ANALYSIS_ENV="cmdna-analysis"
 
@@ -142,6 +202,12 @@ export GCPOWER_DIR="${OUT_ROOT}/07_gc_shuffles"
 export GCPOWER_READS_DIR="${OUT_ROOT}/07_gc_shuffles/reads"
 export GCPOWER_SHEET="${OUT_ROOT}/07_gc_shuffles/gc_shuffle_samples.tsv"   # written by make_shuffle_arrays.sh --gcpower
 export GCPOWER_LONG_TABLE="${OUT_ROOT}/06_tables/gc_shuffles_long.tsv.gz"  # sample  seed  genus  count
+export SYNTH_DIR="${OUT_ROOT}/08_synthetic"
+export SYNTH_READS_DIR="${OUT_ROOT}/08_synthetic/reads"
+export SYNTH_SHEET="${OUT_ROOT}/08_synthetic/synthetic_samples.tsv"   # written by make_synthetic_reads.sh
+export SYNTH_STATS="${OUT_ROOT}/06_tables/synthetic_vs_tcga.tsv"      # per-cancer statistics (Fig 7)
+export RANDOMDB_OUT_DIR="${OUT_ROOT}/09_random_db"
+export METAPHLAN_DIR="${OUT_ROOT}/10_metaphlan"
 
 export LOG_TRIM="${LOG_ROOT}/01_trim"
 export LOG_HOSTILE="${LOG_ROOT}/02_hostile"
@@ -152,6 +218,9 @@ export LOG_KRAKEN2_SHUF="${LOG_ROOT}/05_shuffle/kraken2"
 export LOG_BRACKEN_SHUF="${LOG_ROOT}/05_shuffle/bracken"
 export LOG_GC="${LOG_ROOT}/06_gc"
 export LOG_GCPOWER="${LOG_ROOT}/07_gc_shuffles"
+export LOG_SYNTH="${LOG_ROOT}/08_synthetic"
+export LOG_RANDOMDB="${LOG_ROOT}/09_random_db"
+export LOG_METAPHLAN="${LOG_ROOT}/10_metaphlan"
 export LOG_PROVENANCE="${LOG_ROOT}/provenance"
 
 # -----------------------------------------------------------------------------

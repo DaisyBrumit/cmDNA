@@ -37,9 +37,8 @@ echo "	Logs: $LOG_TRIM"
 
 cmdna_conda || exit 1
 cmdna_require_pkg "$TRIMMOMATIC_ENV" trimmomatic "$TRIMMOMATIC_VERSION" || exit 1
-if [ "$TRIM_ADAPTER_CLIP" = "1" ] && [ ! -s "$TRIM_ADAPTERS" ]; then
-	echo "Error: adapter file $TRIM_ADAPTERS not found"; exit 1
-fi
+[ -s "$TRIM_ADAPTERS" ] || { echo "Error: adapter file $TRIM_ADAPTERS not found"; exit 1; }
+[[ "$TRIM_STEPS" == ILLUMINACLIP:* ]] || { echo "Error: TRIM_STEPS must start with ILLUMINACLIP (adapters are always clipped)"; exit 1; }
 
 # every raw FASTQ must be present before anything is submitted
 missing=0

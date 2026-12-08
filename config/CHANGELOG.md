@@ -2,6 +2,70 @@
 
 Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
 
+## 1.4.0 — 2026-12-08
+
+- **`BRACKEN_THRESHOLD` removed**; `run_bracken.sh` no longer passes `-t`, so Bracken uses its
+  own default, as the manuscript methods describe (`-l G -r 100`, no `-t`). The user asked for
+  this to avoid confusion over which default applies.
+  - For the pinned `bracken` 2.9 command that default is **0**. The v2.9 wrapper sets
+    `THRESHOLD=0` and its help text says "default: 0". Bracken's README lists "Default = 10";
+    that is `est_abundance.py`'s argparse default, which the `bracken` wrapper always overrides
+    with its own `-t`. Only Bracken 2.7's wrapper defaulted to 10.
+  - Results are unchanged: every earlier run passed `-t 0` explicitly, so no rerun is needed.
+    Each Bracken log still records the value used, on its `est_abundance.py ... -t <n>` line.
+
+## 1.3.0 — 2026-12-07
+
+- **Adapter clipping is no longer optional.** `TRIM_ADAPTER_CLIP` is removed: step 1 always
+  runs `ILLUMINACLIP:adapters.fasta:2:30:10` before quality trimming, as in the JHU original
+  run, the refresh project's trimming (all 40 logs) and the manuscript. `check_config.sh` and
+  `make_trim_arrays.sh` refuse to run if `TRIM_STEPS` doesn't start with `ILLUMINACLIP`.
+  The switch existed only to compare with UNCC's unclipped reproduction.
+- **Step 9, random-DNA Kraken2 database** (`RANDOMDB_*`, manuscript Fig 9), migrated from
+  `daisy-cmdna-verification/synthetic_workflow` (`make_random_kraken_db.py` unchanged;
+  `build_random_kraken_db.sbatch` and `run_pilot_random_db.sbatch` rewritten as
+  `make_random_db.sh` and `--randomdb`). Settings as in the manuscript methods and the
+  October 2026 build: 26 taxa, log-normal (σ 1) weights, 26,000 × 1 Mbp, GC 0.5, seed
+  20261006, `--no-masking`, default k-mer settings, Bracken 100-mers.
+  - **The database used is the October 2026 build itself** (`DB_ROOT/synthetic_kraken_daisy/`,
+    the one behind Fig 9), not a rebuild. It was built with the Kraken2 2.1.2 module and
+    Bracken from a source folder; it is classified with the pinned Kraken2 2.1.3 / Bracken 2.9
+    (same database format). Step 9b checks its recorded `hash.k2d` md5 (`RANDOMDB_HASH_MD5`)
+    and taxon split before running.
+  - `make_random_db.sh` rebuilds it with the pinned envs for sites without it. Its taxon split
+    is checked against `reference/random_db/taxon_manifest.tsv` (reproduced exactly with
+    NumPy 1.26.4); a 2.1.3 build's `hash.k2d` may differ from the October md5.
+  - UNCC's pilot rerun used Bracken thresholds 10 and 0; this pipeline uses its usual 0.
+- Note (2026-12-08, no value changed): `BRACKEN_THRESHOLD=0` is the default of the pinned
+  `bracken` 2.9 command (only Bracken 2.7 defaulted to 10), matching the manuscript's
+  `-l G -r 100` with no `-t`.
+- **Step 10, MetaPhlAn** (`METAPHLAN_*`, manuscript Table 3): MetaPhlAn 4.2.2, database
+  `mpa_vJun23_CHOCOPhlAnSGB_202307`, both mates, `--offline`, as recorded in the headers of
+  UNCC's profiles. New env `cmdna-metaphlan-4.2.2`. UNCC ran it on their unclipped
+  host-removed reads; here it runs on this pipeline's.
+- **TCGA tables:** source confirmed as Sepich-Poore et al., Oncogene 2024 (Tables S8/S9),
+  manuscript reference 8.
+
+## 1.2.0 — 2026-12-07
+
+- **Step 8, synthetic GC=0.458 reads** (`SYNTH_*`, `JAVA_*`, July 2026 Fig 7), migrated
+  from UNCC's `daisy-cmdna-verification/synthetic_workflow`. No existing setting changed.
+  - Reads: UNCC's `RandomReadGenerator.java` and `FastqValidator.java`, copied unchanged
+    to `scripts/preprocessing/java/`. 10,000,000 pairs, seeds 20260618/20260619, Java 17's
+    L64X128MixRandom, per-base GC 0.458, lengths 50–150. New conda env `cmdna-java-17`.
+  - Each run first regenerates UNCC's 100,000-pair pilot and stops unless its SHA-256s
+    match UNCC's (`SYNTH_PILOT_SHA256_*`). openjdk 17.0.21.1 (conda-forge, macOS) matches.
+  - Classification uses the same Kraken2/Bracken scripts and settings as every other read
+    set (`--synthetic`). UNCC used the same database (`hash.k2d` md5 `e8336b18…`), Kraken2
+    2.1.3 and Bracken 2.9 (`-r 100 -l G`, threshold 0), so the Bracken file should equal
+    theirs. The analysis job reports whether it does.
+  - Statistics: `synthetic_vs_tcga.py`, a Python port of UNCC's `CancerAnalysis.java`
+    (per cancer type: pooled TCGA counts vs synthetic counts over shared genera, Spearman,
+    Pearson, OLS, BH q-values). On UNCC's Bracken file it reproduces their
+    `per_cancer_statistics_fdr.csv` to within 2e-16 (`scripts/tests/test_synthetic_vs_tcga.py`).
+  - Not migrated: UNCC's random-DNA Kraken2 database (`make_random_kraken_db.py`) and its
+    pilot reruns, and their report generator (`ReportGenerator.java`).
+
 ## 1.1.0 — 2026-12-05
 
 New analyses migrated from UNCC's daisy-cmdna-verification (July 2026 manuscript). No

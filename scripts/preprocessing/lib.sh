@@ -18,13 +18,15 @@ fi
 export CMDNA_CONFIG
 source "$CMDNA_CONFIG"
 
-# Which reads Kraken2 and Bracken run on: unshuffled (default), shuffled (step 5) or gcpower
-# (step 7). make_* scripts set it from --shuffled / --gcpower and pass it to their array tasks,
-# so every read set goes through the same scripts and settings and differs only in folders.
+# Which reads Kraken2 and Bracken run on: unshuffled (default), shuffled (step 5), gcpower
+# (step 7), synthetic (step 8) or randomdb (step 9: unshuffled reads, random-DNA database).
+# make_* scripts set it from --shuffled / --gcpower / --synthetic / --randomdb and pass it to their array tasks, so every read set goes through the same scripts and settings and differs only in folders.
 CMDNA_MAIN_SHEET="$SAMPLE_SHEET"   # config/samples.tsv
+CMDNA_STD_KRAKEN2_DB="$KRAKEN2_DB" # the standard database; only --randomdb changes it
 cmdna_use_set() {
 	export CMDNA_SET="${1:-unshuffled}"
 	SAMPLE_SHEET="$CMDNA_MAIN_SHEET"
+	export KRAKEN2_DB="$CMDNA_STD_KRAKEN2_DB"
 	case "$CMDNA_SET" in
 		unshuffled)
 			CLASSIFY_IN_DIR="$HOSTILE_DIR"; CLASSIFY_IN_TAG="clean"
@@ -40,7 +42,19 @@ cmdna_use_set() {
 			KRAKEN2_OUT_DIR="${GCPOWER_DIR}/kraken2"; BRACKEN_OUT_DIR="${GCPOWER_DIR}/bracken"
 			LOG_K="${LOG_GCPOWER}/kraken2"; LOG_B="${LOG_GCPOWER}/bracken"; SET_SUFFIX="_gc"
 			SAMPLE_SHEET="$GCPOWER_SHEET" ;;
-		*) echo "Error: unknown read set '$CMDNA_SET' (unshuffled, shuffled or gcpower)" >&2; exit 1 ;;
+		synthetic)
+			# one row, SYNTH_NAME (sample sheet written by make_synthetic_reads.sh)
+			CLASSIFY_IN_DIR="$SYNTH_READS_DIR"; CLASSIFY_IN_TAG="synthetic"
+			KRAKEN2_OUT_DIR="${SYNTH_DIR}/kraken2"; BRACKEN_OUT_DIR="${SYNTH_DIR}/bracken"
+			LOG_K="${LOG_SYNTH}/kraken2"; LOG_B="${LOG_SYNTH}/bracken"; SET_SUFFIX="_synth"
+			SAMPLE_SHEET="$SYNTH_SHEET" ;;
+		randomdb)
+			# the unshuffled host-removed reads, against the random-DNA database (step 9)
+			CLASSIFY_IN_DIR="$HOSTILE_DIR"; CLASSIFY_IN_TAG="clean"
+			export KRAKEN2_DB="$RANDOMDB_KRAKEN2_DB"
+			KRAKEN2_OUT_DIR="${RANDOMDB_OUT_DIR}/kraken2"; BRACKEN_OUT_DIR="${RANDOMDB_OUT_DIR}/bracken"
+			LOG_K="${LOG_RANDOMDB}/kraken2"; LOG_B="${LOG_RANDOMDB}/bracken"; SET_SUFFIX="_rdb" ;;
+		*) echo "Error: unknown read set '$CMDNA_SET' (unshuffled, shuffled, gcpower, synthetic or randomdb)" >&2; exit 1 ;;
 	esac
 }
 cmdna_use_set "$CMDNA_SET"
@@ -102,7 +116,7 @@ cmdna_snapshot() {
 			echo "# repo commit: unknown ($CMDNA_ROOT is not a git clone, or git isn't available)"
 		fi
 		echo "CMDNA_SET=$CMDNA_SET"
-		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT)' | sort
+		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|SYNTH|JAVA_|RANDOMDB|METAPHLAN|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT)' | sort
 		echo "SAMPLE_SHEET(in use)=$SAMPLE_SHEET"
 	} > "$1/$2_settings_$(date +%Y%m%d_%H%M%S).txt"
 }

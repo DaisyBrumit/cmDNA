@@ -52,12 +52,9 @@ fi
 # ---------------------------------------------------------------- trimming inputs
 echo; echo "Trimming"
 echo "        steps: $TRIM_STEPS"
-if [ "$TRIM_ADAPTER_CLIP" = "1" ]; then
-	[ -s "$TRIM_ADAPTERS" ] && ok "adapters: $TRIM_ADAPTERS (md5 $(md5sum "$TRIM_ADAPTERS" 2>/dev/null | cut -d' ' -f1))" \
-		|| bad "adapter file missing: $TRIM_ADAPTERS (copy /data/taldere1/blood_microbiome_usc/adapters.fasta here)"
-else
-	note "TRIM_ADAPTER_CLIP=0: adapters are NOT clipped"
-fi
+[ -s "$TRIM_ADAPTERS" ] && ok "adapters: $TRIM_ADAPTERS (md5 $(md5sum "$TRIM_ADAPTERS" 2>/dev/null | cut -d' ' -f1))" \
+	|| bad "adapter file missing: $TRIM_ADAPTERS (copy /data/taldere1/blood_microbiome_usc/adapters.fasta here)"
+[[ "$TRIM_STEPS" == ILLUMINACLIP:* ]] && ok "adapter clipping on (ILLUMINACLIP)" || bad "TRIM_STEPS does not start with ILLUMINACLIP"
 
 # ---------------------------------------------------------------- conda envs
 echo; echo "Software (conda envs)"
@@ -73,7 +70,7 @@ else
 		local got; got=$(pkg_ver "$1" "$2")
 		if [ "$got" = "$3" ]; then ok "$1: $2 $got"; else bad "$1: $2 is '${got:-absent}', expected $3"; fi
 	}
-	for e in "$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV"; do
+	for e in "$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV" "$JAVA_ENV" "$METAPHLAN_ENV"; do
 		have_env "$e" || bad "env $e not found (create it from config/envs/; see README)"
 	done
 	have_env "$TRIMMOMATIC_ENV" && check_pkg "$TRIMMOMATIC_ENV" trimmomatic "$TRIMMOMATIC_VERSION"
@@ -83,8 +80,13 @@ else
 	if have_env "$ANALYSIS_ENV"; then
 		ok "$ANALYSIS_ENV: python $(pkg_ver "$ANALYSIS_ENV" python), numpy $(pkg_ver "$ANALYSIS_ENV" numpy), pandas $(pkg_ver "$ANALYSIS_ENV" pandas), scipy $(pkg_ver "$ANALYSIS_ENV" scipy), matplotlib $(pkg_ver "$ANALYSIS_ENV" matplotlib)"
 	fi
+	have_env "$METAPHLAN_ENV" && check_pkg "$METAPHLAN_ENV" metaphlan "$METAPHLAN_VERSION"
+	if have_env "$JAVA_ENV"; then
+		jv=$(pkg_ver "$JAVA_ENV" openjdk)
+		[ "${jv%%.*}" = "$JAVA_MAJOR_VERSION" ] && ok "$JAVA_ENV: openjdk $jv" || bad "$JAVA_ENV: openjdk is '${jv:-absent}', expected $JAVA_MAJOR_VERSION.x"
+	fi
 	# every env should have a lockfile in config/envs/locks so it can be rebuilt exactly
-	for e in "$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV"; do
+	for e in "$TRIMMOMATIC_ENV" "$HOSTILE_ENV" "$KRAKEN2_ENV" "$BRACKEN_ENV" "$ANALYSIS_ENV" "$JAVA_ENV" "$METAPHLAN_ENV"; do
 		lock="${CONFIG_DIR}/envs/locks/${e#cmdna-}.linux-64.explicit.txt"
 		[ -s "$lock" ] || note "no lockfile for $e yet: ${lock#${CONFIG_DIR}/}"
 	done
@@ -96,6 +98,20 @@ MANIFEST="${CONFIG_DIR}/databases.md5.tsv"
 for f in hash.k2d opts.k2d taxo.k2d "database${BRACKEN_READ_LEN}mers.kmer_distrib"; do
 	[ -s "${KRAKEN2_DB}/$f" ] && ok "Kraken2: $f" || bad "Kraken2: ${KRAKEN2_DB}/$f missing"
 done
+[ -s "${METAPHLAN_DB_DIR}/${METAPHLAN_INDEX}.pkl" ] && ok "MetaPhlAn database: $METAPHLAN_INDEX" \
+	|| note "MetaPhlAn database not installed yet; make_metaphlan_arrays.sh installs it"
+if [ -s "${RANDOMDB_KRAKEN2_DB}/hash.k2d.md5" ]; then
+	got=$(awk '{print $1; exit}' "${RANDOMDB_KRAKEN2_DB}/hash.k2d.md5")
+	[ "$got" = "$RANDOMDB_HASH_MD5" ] && ok "Random-DNA database: recorded hash.k2d md5 $got" \
+		|| bad "Random-DNA database: recorded hash.k2d md5 $got, config expects $RANDOMDB_HASH_MD5"
+	if [ "$DO_MD5" = 1 ]; then
+		got=$(md5sum "${RANDOMDB_KRAKEN2_DB}/hash.k2d" | cut -d' ' -f1)
+		[ "$got" = "$RANDOMDB_HASH_MD5" ] && ok "Random-DNA database: hash.k2d md5 recomputed, matches" || bad "Random-DNA database: hash.k2d md5 recomputed as $got"
+	fi
+else
+	note "Random-DNA database not found at $RANDOMDB_KRAKEN2_DB (step 9a: make_random_db.sh builds it)"
+fi
+[ -s "$RANDOMDB_MANIFEST" ] && ok "Random-DNA taxon split: ${RANDOMDB_MANIFEST#${CMDNA_ROOT}/}" || bad "missing $RANDOMDB_MANIFEST"
 nbt=$(ls "${HOSTILE_CACHE_DIR}/${HOSTILE_INDEX_NAME}".*.bt2 2>/dev/null | wc -l)
 [ "$nbt" -ge 6 ] && ok "Hostile index: $nbt ${HOSTILE_INDEX_NAME} .bt2 files" \
 	|| note "Hostile index not in HOSTILE_CACHE_DIR yet ($nbt/6 files); Hostile downloads it on first run"
@@ -137,7 +153,7 @@ if mkdir -p "$LOG_PROVENANCE" 2>/dev/null && [ -w "$LOG_PROVENANCE" ]; then
 	snap="${LOG_PROVENANCE}/config_check_$(date +%Y%m%d_%H%M%S).txt"
 	{
 		echo "# cmDNA config snapshot $(date '+%F %T') on $(hostname); $fail failure(s), $warn warning(s)"
-		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|TCGA_|READ_LENGTH|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT|LOG_ROOT|CMDNA_ROOT)' | sort
+		env | grep -E '^(PIPELINE_|TRIM|HOSTILE|KRAKEN2|BRACKEN|SHUFFLE|GCPOWER|GC_TABLE|SYNTH|JAVA_|RANDOMDB|METAPHLAN|TCGA_|READ_LENGTH|SAMPLE_SHEET|RAW_FASTQ_DIR|OUT_ROOT|DB_ROOT|LOG_ROOT|CMDNA_ROOT)' | sort
 	} > "$snap"
 	echo "Snapshot: $snap"
 fi
