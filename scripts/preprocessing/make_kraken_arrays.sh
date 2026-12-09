@@ -14,7 +14,7 @@
 #   sbatch make_kraken_arrays.sh --shuffled      # the shuffled reads (step 5), same settings
 #   sbatch make_kraken_arrays.sh --shuffled 3,7
 #   sbatch make_kraken_arrays.sh --gcpower       # the GC noise-floor shuffles (step 7)
-#   sbatch make_kraken_arrays.sh --synthetic     # the synthetic GC=0.458 reads (step 8)
+#   sbatch make_kraken_arrays.sh --synthetic     # the synthetic reads (step 8, GC SYNTH_GC)
 #   sbatch make_kraken_arrays.sh --randomdb      # unshuffled reads vs the random-DNA database (step 9)
 #   bash   make_kraken_arrays.sh ...             # same, run directly on the login node
 #
@@ -28,7 +28,7 @@
 # --synthetic: SYNTH_READS_DIR -> SYNTH_DIR/kraken2, one row SYNTH_NAME, logs LOG_SYNTH/kraken2/
 # =============================================================================
 # --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles;
-# --synthetic: the step 8 synthetic GC=0.458 reads; --randomdb: step 9, unshuffled reads vs the random-DNA database
+# --synthetic: the step 8 synthetic reads; --randomdb: step 9, unshuffled reads vs the random-DNA database
 SET=unshuffled
 case "$1" in
 	--shuffled) SET=shuffled; shift ;;

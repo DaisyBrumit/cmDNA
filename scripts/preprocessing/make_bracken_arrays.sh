@@ -16,7 +16,7 @@
 #   sbatch make_bracken_arrays.sh --gcpower      # the GC noise-floor shuffles (step 7); also
 #                                                # writes GCPOWER_LONG_TABLE (sample seed genus count)
 #   sbatch make_bracken_arrays.sh --randomdb     # unshuffled reads vs the random-DNA database (step 9)
-#   sbatch make_bracken_arrays.sh --synthetic    # the synthetic GC=0.458 reads (step 8); also writes
+#   sbatch make_bracken_arrays.sh --synthetic    # the synthetic reads (step 8, GC SYNTH_GC); also writes
 #                                                # SYNTH_STATS (per-cancer comparison with TCGA, Fig 7)
 #   bash   make_bracken_arrays.sh ...            # same, run directly on the login node
 #
@@ -30,7 +30,7 @@
 # Logs:     LOG_BRACKEN/                            LOG_BRACKEN_SHUF/
 # =============================================================================
 # --shuffled: the step 5 shuffled reads; --gcpower: the step 7 GC noise-floor shuffles;
-# --synthetic: the step 8 synthetic GC=0.458 reads; --randomdb: step 9, unshuffled reads vs the random-DNA database
+# --synthetic: the step 8 synthetic reads; --randomdb: step 9, unshuffled reads vs the random-DNA database
 SET=unshuffled
 case "$1" in
 	--shuffled) SET=shuffled; shift ;;
@@ -113,13 +113,16 @@ python '$(pwd)/build_gc_shuffle_table.py' --sheet '$SAMPLE_SHEET' --combined '${
 	fi
 	# step 8: synthetic profile vs pooled TCGA genus counts, per cancer type (Fig 7)
 	if [ "$CMDNA_SET" = "synthetic" ]; then
+		# UNCC's Bracken file is only comparable when the reads are UNCC's (GC 0.458, scale 10.7)
+		COMPARE=""
+		[ "$SYNTH_GC" = "0.458" ] && [ "$SYNTH_LENGTH_SCALE" = "10.7" ] && \
+			COMPARE=" --compare-bracken '${CMDNA_ROOT}/scripts/tests/data/uncc_synthetic/random_gc0458.genus.bracken'"
 		SJOB=$(sbatch --parsable "${COMMON[@]}" --dependency=afterok:"$JOB" \
 			--job-name="cmdna_synthetic_vs_tcga" --cpus-per-task=1 --mem=8G --time=30:00 \
 			--output="${LOG_B}/synthetic_vs_tcga_%j.out" \
 			--wrap="source '$(pwd)/lib.sh' && cmdna_conda && cmdna_activate '$ANALYSIS_ENV' && \
 python '$(pwd)/synthetic_vs_tcga.py' --bracken '${BRACKEN_OUT_DIR}/G/${SYNTH_NAME}.bracken' \
---tcga-counts '$TCGA_COUNTS' --tcga-metadata '$TCGA_METADATA' --out-dir '$(dirname "$SYNTH_STATS")' \
---compare-bracken '${CMDNA_ROOT}/scripts/tests/data/uncc_synthetic/random_gc0458.genus.bracken'") || exit 1
+--tcga-counts '$TCGA_COUNTS' --tcga-metadata '$TCGA_METADATA' --out-dir '$(dirname "$SYNTH_STATS")'$COMPARE") || exit 1
 		echo "Submitted TCGA comparison job $SJOB (runs after $JOB succeeds) -> $SYNTH_STATS"
 	fi
 fi

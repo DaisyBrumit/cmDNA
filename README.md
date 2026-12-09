@@ -13,7 +13,7 @@ raw FASTQ → 1 Trimmomatic 0.39 → 2 Hostile 2.0.0 ─┬→ 3 Kraken2 2.1.3 �
                                                    └→ 7 GC shuffles (2 samples × 20 seeds) → 7b Kraken2 → 7c Bracken
                                                    ├→ 9b Kraken2 vs random-DNA database (9a) → 9c Bracken
                                                    └→ 10 MetaPhlAn 4.2.2
-8 synthetic GC=0.458 reads (no input needed) → 8b Kraken2 → 8c Bracken → comparison with TCGA
+8 synthetic reads at the low-GC sample's GC (no input needed) → 8b Kraken2 → 8c Bracken → comparison with TCGA
 ```
 
 All software versions, databases and parameters are fixed in [`config/`](config/README.md).
@@ -175,25 +175,29 @@ After step 6, check that the two samples are still the low- and high-GC plasma s
 (they were picked from UNCC's reads). If not, change `GCPOWER_SAMPLES` in `config/pipeline.conf.sh`
 and record the change in `config/CHANGELOG.md`.
 
-### Step 8. Synthetic GC=0.458 reads (July 2026 Fig 7)
-Generates 10 million random read pairs with no biological signal: GC 0.458 (as in the cmDNA
-reads), lengths 50–150, no Ns. Then it classifies them like any other sample and compares the
-genus profile with pooled TCGA counts for each of the 33 cancer types. If random DNA alone
-correlates with a cancer's profile, that agreement says nothing about biology.
+### Step 8. Synthetic reads (manuscript Fig 6)
+Generates 10 million random read pairs with no biological signal, then classifies them like any
+other sample and compares the genus profile with pooled TCGA counts for each of the 33 cancer
+types. If random DNA alone correlates with a cancer's profile, that agreement says nothing about
+biology. The reads match the low-GC sample of the step 7 pair (CTC_1204_PLASMA_2_2ND) on this
+pipeline's host-removed reads: GC `SYNTH_GC` = 0.435 and read-length scale `SYNTH_LENGTH_SCALE`
+= 14.4 (mean 135.6 bp). Reads are 50–150 bp, with no Ns. UNCC's run used 0.458 and 10.7.
 ```bash
 sbatch make_synthetic_reads.sh                 # 8:  generate  -> 08_synthetic/reads/   (needs no other step)
 sbatch make_kraken_arrays.sh --synthetic       # 8b: Kraken2   -> 08_synthetic/kraken2/  (after 8)
 sbatch make_bracken_arrays.sh --synthetic      # 8c: Bracken   -> 08_synthetic/bracken/  (after 8b)
 ```
-- **Reads:** UNCC's Java generator, unchanged, with their seeds (20260618 for R1, 20260619
-  for R2). The job first regenerates UNCC's 100,000-pair pilot and **stops unless it is
-  byte-identical to theirs**. Then it writes the full reads, validates them (pairing, bases,
-  lengths, GC within 0.458 ± 0.002) and records their SHA-256s. It takes about 20–30 minutes.
+- **Reads:** UNCC's Java generator, with the GC target and length scale as arguments, and
+  their seeds (20260618 for R1, 20260619 for R2). The job first regenerates UNCC's
+  100,000-pair pilot with UNCC's settings and **stops unless it is byte-identical to theirs**,
+  which proves the generator build. Then it writes the full reads at `SYNTH_GC` /
+  `SYNTH_LENGTH_SCALE`, validates them (pairing, bases, lengths, GC within 0.002, mean length
+  within 1 bp of the model) and records their SHA-256s. It takes about 20–30 minutes.
 - **Comparison:** step 8c also runs `synthetic_vs_tcga.py`, which writes
   **`06_tables/synthetic_vs_tcga.tsv`** (per cancer type: Spearman, Pearson, OLS slope, BH
-  q-values; Fig 7A, with TCGA-LUAD as Fig 7B) plus a positive-only version and the genus-name
-  matching. Its log says whether the Bracken counts are identical to UNCC's July 2026 run.
-  They should be, since the reads, database and settings are the same.
+  q-values; Fig 6A, with TCGA-LUAD as Fig 6B) plus a positive-only version and the genus-name
+  matching. With UNCC's settings (GC 0.458, scale 10.7), its log also says whether the Bracken
+  counts are identical to UNCC's July 2026 run; with other settings that comparison is skipped.
 - Logs: `logs/08_synthetic/` (plus `kraken2/` and `bracken/` inside it).
 
 ### Step 9. Random-DNA reference database (manuscript Fig 9)

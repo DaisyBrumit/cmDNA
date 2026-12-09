@@ -7,7 +7,7 @@
 #SBATCH --time=30:00
 #SBATCH --output=make_synthetic_%j.out
 # =============================================================================
-# Step 8: synthetic GC=0.458 reads (July 2026 Fig 7). Submits one job that generates
+# Step 8: synthetic reads at SYNTH_GC (manuscript Fig 6). Submits one job that generates
 # SYNTH_PAIRS random read pairs with UNCC's Java generator (java/org/daisy/), after first
 # regenerating UNCC's 100,000-pair pilot and checking its SHA-256s. Needs no other step.
 #
@@ -35,7 +35,7 @@ cd "$HERE" || exit 1
 cmdna_use_set synthetic
 cmdna_make_log "$LOG_SYNTH" make_synthetic
 
-echo "Step 8, synthetic reads: $SYNTH_NAME, $SYNTH_PAIRS pairs, seeds R1=$SYNTH_SEED_R1 R2=$SYNTH_SEED_R2 (GC 0.458)"
+echo "Step 8, synthetic reads: $SYNTH_NAME, $SYNTH_PAIRS pairs, seeds R1=$SYNTH_SEED_R1 R2=$SYNTH_SEED_R2, GC $SYNTH_GC, length scale $SYNTH_LENGTH_SCALE"
 echo "	Generator: ${HERE}/java/org/daisy/RandomReadGenerator.java ($JAVA_ENV)"
 echo "	Outputs: $SYNTH_READS_DIR"
 echo "	Logs: $LOG_SYNTH"

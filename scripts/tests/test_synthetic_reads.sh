@@ -1,7 +1,9 @@
 #!/bin/bash
 # Tests for the step 8 generator (scripts/preprocessing/java/org/daisy/):
 #  - UNCC's GeneratorTest (deterministic, valid FASTQ, independent mates)
-#  - the 100,000-pair pilot matches UNCC's published SHA-256s (config/pipeline.conf.sh)
+#  - the 100,000-pair pilot matches UNCC's published SHA-256s (config/pipeline.conf.sh), with the
+#    defaults and with GC 0.458 / scale 10.7 given explicitly
+#  - reads at the config's SYNTH_GC / SYNTH_LENGTH_SCALE pass the validator for those settings
 # Needs Java 17:   conda activate cmdna-java-17 && bash scripts/tests/test_synthetic_reads.sh
 # Exit status 0 = all checks passed.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +25,17 @@ check $? "GeneratorTest: same seeds give the same reads, mates differ, FASTQ val
 check $? "pilot ($SYNTH_PILOT_PAIRS pairs) is byte-identical to UNCC's"
 "$JAVA" -cp "$t/classes" org.daisy.FastqValidator "$SYNTH_PILOT_PAIRS" "$t/p1.fq.gz" "$t/p2.fq.gz" > "$t/v.txt" 2>&1
 grep -q "validation PASS" "$t/v.txt"; check $? "pilot passes FastqValidator ($(head -1 "$t/v.txt"))"
+"$JAVA" -cp "$t/classes" org.daisy.RandomReadGenerator "$SYNTH_PILOT_PAIRS" "$SYNTH_SEED_R1" "$SYNTH_SEED_R2" \
+	"$t/e1.fq.gz" "$t/e2.fq.gz" 0.458 10.7 >/dev/null
+[ "$(sha "$t/e1.fq.gz")" = "$SYNTH_PILOT_SHA256_R1" ] && [ "$(sha "$t/e2.fq.gz")" = "$SYNTH_PILOT_SHA256_R2" ]
+check $? "explicit GC 0.458 / scale 10.7 gives the same bytes as UNCC's pilot"
+"$JAVA" -cp "$t/classes" org.daisy.RandomReadGenerator "$SYNTH_PILOT_PAIRS" "$SYNTH_SEED_R1" "$SYNTH_SEED_R2" \
+	"$t/c1.fq.gz" "$t/c2.fq.gz" "$SYNTH_GC" "$SYNTH_LENGTH_SCALE" >/dev/null
+"$JAVA" -cp "$t/classes" org.daisy.FastqValidator "$SYNTH_PILOT_PAIRS" "$t/c1.fq.gz" "$t/c2.fq.gz" \
+	"$SYNTH_GC" "$SYNTH_LENGTH_SCALE" > "$t/c.txt" 2>&1
+grep -q "validation PASS" "$t/c.txt"; check $? "config settings (GC $SYNTH_GC, scale $SYNTH_LENGTH_SCALE) pass FastqValidator ($(head -1 "$t/c.txt"))"
+"$JAVA" -cp "$t/classes" org.daisy.FastqValidator "$SYNTH_PILOT_PAIRS" "$t/c1.fq.gz" "$t/c2.fq.gz" 0.458 10.7 > /dev/null 2>&1
+[ $? -ne 0 ]; check $? "FastqValidator rejects them against GC 0.458 / scale 10.7"
 
 echo; [ "$fail" = 0 ] && echo "All checks passed" || echo "$fail check(s) FAILED"
 [ "$fail" = 0 ]

@@ -15,7 +15,7 @@ export CONFIG_DIR
 source "${CONFIG_DIR}/paths.conf.sh"
 
 export PIPELINE_NAME="cmDNA"
-export PIPELINE_CONFIG_VERSION="1.5.0"      # bump when any value below changes
+export PIPELINE_CONFIG_VERSION="1.6.0"      # bump when any value below changes
 
 # -----------------------------------------------------------------------------
 # Samples
@@ -115,18 +115,26 @@ export GCPOWER_N_SEEDS=20
 export GCPOWER_R2_SEED_OFFSET=100
 
 # -----------------------------------------------------------------------------
-# 8. Synthetic GC=0.458 reads (July 2026 Fig 7): 10 million random read pairs with no
-#    biological signal, at the cmDNA reads' GC, classified with the same Kraken2/Bracken
-#    settings, then compared with pooled TCGA genus counts for each cancer type.
-#    Generator: UNCC's RandomReadGenerator.java (Java 17, L64X128MixRandom), unchanged.
-#    Per base p(A)=p(T)=0.271, p(G)=p(C)=0.229 (GC 0.458, set in the Java source); no Ns;
-#    length min(150, max(50, round(150 - E))), E ~ Exponential(mean 10.7); quality all 'I'.
-#    Before the full run, the job regenerates UNCC's 100,000-pair pilot and checks it
-#    against these SHA-256s, so the reads are byte-identical to UNCC's July 2026 run.
+# 8. Synthetic reads (manuscript Fig 6): 10 million random read pairs with no biological
+#    signal, classified with the same Kraken2/Bracken settings, then compared with pooled TCGA
+#    genus counts for each cancer type.
+#    Generator: UNCC's RandomReadGenerator.java (Java 17, L64X128MixRandom), with the GC target
+#    and length scale made arguments (config 1.6.0). Per base p(G)=p(C)=SYNTH_GC/2,
+#    p(A)=p(T)=(1-SYNTH_GC)/2; no Ns; length min(150, max(50, round(150 - E))),
+#    E ~ Exponential(mean SYNTH_LENGTH_SCALE); quality all 'I'.
+#    Both are matched to the low-GC sample of the step 7 pair, CTC_1204_PLASMA_2_2ND, on this
+#    pipeline's host-removed reads (06_tables/gc_per_sample.tsv): GC 0.43522 -> 0.435, and
+#    mean read length 135.615 bp -> scale 14.4 (model mean 135.617 bp). UNCC used 0.458 and
+#    10.7, matched the same way to their unclipped reads (low-GC sample 0.4577, mean 139.3 bp).
+#    Before the full run, the job regenerates UNCC's 100,000-pair pilot with UNCC's settings
+#    and checks it against these SHA-256s. That proves this Java build is UNCC's generator; the
+#    full run then uses SYNTH_GC and SYNTH_LENGTH_SCALE.
 # -----------------------------------------------------------------------------
 export JAVA_ENV="cmdna-java-17"
 export JAVA_MAJOR_VERSION=17
-export SYNTH_NAME="random_gc0458"
+export SYNTH_GC="0.435"                  # GC target (UNCC: 0.458)
+export SYNTH_LENGTH_SCALE="14.4"         # read-length scale (UNCC: 10.7)
+export SYNTH_NAME="random_gc0435"
 export SYNTH_PAIRS=10000000
 export SYNTH_SEED_R1=20260618
 export SYNTH_SEED_R2=20260619

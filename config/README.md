@@ -28,7 +28,7 @@ and hard-code nothing.
 | Shuffled control | Python per-base shuffle | n/a | 1-mer, seeds 1 (R1) and 2 (R2) |
 | Random-DNA database (step 9) | kraken2-build / bracken-build | 2.1.3 / 2.9 | 26 taxa, 2.6e10 bp, seed 20261006, `--no-masking`, 100-mers |
 | MetaPhlAn (step 10) | MetaPhlAn (bowtie2) | 4.2.2 | `mpa_vJun23_CHOCOPhlAnSGB_202307`, both mates, `--offline` |
-| Synthetic reads (step 8) | Java (UNCC's `RandomReadGenerator`) | openjdk 17 | 10M pairs, GC 0.458, seeds 20260618/20260619; pilot checked against UNCC's SHA-256s |
+| Synthetic reads (step 8) | Java (UNCC's `RandomReadGenerator`) | openjdk 17 | 10M pairs, GC 0.435 and length scale 14.4 (matched to CTC_1204_PLASMA_2_2ND; UNCC: 0.458, 10.7), seeds 20260618/20260619; generator build checked against UNCC's pilot SHA-256s |
 | Analysis / figures | Python 3.11 | numpy, pandas, scipy, matplotlib | versions fixed by the lockfile |
 
 ## Setting up on a new cluster

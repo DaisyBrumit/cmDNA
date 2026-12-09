@@ -2,6 +2,28 @@
 
 Record every change to `pipeline.conf.sh`: what changed, why, and the evidence.
 
+## 1.6.0 — 2026-12-08
+
+- **Synthetic reads (step 8, Fig 6) matched to this pipeline's data:** `SYNTH_GC=0.435` and
+  `SYNTH_LENGTH_SCALE=14.4` (new), `SYNTH_NAME=random_gc0435`. Both come from the low-GC sample
+  of the step 7 pair, CTC_1204_PLASMA_2_2ND, on this pipeline's host-removed reads (step 6):
+  - GC 0.43522, rounded to 3 decimals as UNCC did (their 0.4577 became 0.458);
+  - mean read length 135.615 bp, which the length model min(150, max(50, round(150 − E))),
+    E ~ Exp(scale), reaches at scale 14.4014; 14.4 gives 135.617 bp.
+
+  UNCC's 0.458 and 10.7 were matched the same way to their unclipped reads (low-GC sample
+  0.4577, mean 139.3 bp). On this pipeline's reads, 0.458 matches no plasma library (plasma GC
+  is 0.431–0.447).
+  - `RandomReadGenerator.java` and `FastqValidator.java` take GC and length scale as optional
+    arguments; they were fixed in UNCC's source. Defaults reproduce UNCC's reads byte for byte.
+    The base thresholds are computed in exact decimals, so "0.458" gives UNCC's literals 0.271,
+    0.542 and 0.771.
+  - The step 8 job still regenerates UNCC's pilot with UNCC's settings and checks its SHA-256s
+    (`SYNTH_PILOT_*`), which proves the generator build. The full run then uses the new settings.
+    The validator checks GC within 0.002 of `SYNTH_GC` and mean length within 1 bp of the model.
+  - The comparison with UNCC's synthetic Bracken file runs only when the settings are UNCC's.
+  - Step 8 must be rerun (generate, Kraken2, Bracken). Figure 6's labels follow the new GC.
+
 ## 1.5.0 — 2026-12-08
 
 - **GC-shuffle pair (step 7, Figs 7-8): `GCPOWER_SAMPLES` is now CTC_1204_PLASMA_2_2ND and

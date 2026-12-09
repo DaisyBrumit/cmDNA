@@ -1,9 +1,10 @@
 #!/bin/bash -l
-# Step 8 task: generate the synthetic GC=0.458 reads. Submitted by make_synthetic_reads.sh only.
+# Step 8 task: generate the synthetic reads (GC SYNTH_GC). Submitted by make_synthetic_reads.sh only.
 #  1. compile UNCC's generator and validator (java/org/daisy/) into a fresh folder
-#  2. regenerate UNCC's pilot (SYNTH_PILOT_PAIRS) and require its published SHA-256s,
+#  2. regenerate UNCC's pilot (SYNTH_PILOT_PAIRS, UNCC's GC 0.458 / scale 10.7) and require its published SHA-256s,
 #     which proves this Java build produces exactly UNCC's reads
-#  3. generate SYNTH_PAIRS pairs, validate them (pairing, bases, lengths, GC 0.458 +/- 0.002)
+#  3. generate SYNTH_PAIRS pairs at SYNTH_GC / SYNTH_LENGTH_SCALE and validate them (pairing, bases,
+#     GC within 0.002 of SYNTH_GC, mean length within 1 bp of the model's)
 #  4. publish them as SYNTH_READS_DIR/<SYNTH_NAME>.synthetic_{1,2}.fastq.gz
 : "${CMDNA_CONFIG:?run_synthetic_reads.sh is submitted by make_synthetic_reads.sh, not directly}"
 source "$(dirname "$CMDNA_CONFIG")/../scripts/preprocessing/lib.sh"
@@ -40,10 +41,12 @@ fi
 echo "Pilot matches UNCC's July 2026 run."
 
 # 3. full run, then validate
+echo "Full run: GC $SYNTH_GC, length scale $SYNTH_LENGTH_SCALE"
 "$JAVA" "${JOPTS[@]}" -cp "$work/classes" org.daisy.RandomReadGenerator "$SYNTH_PAIRS" \
-	"$SYNTH_SEED_R1" "$SYNTH_SEED_R2" "$work/full_1.fastq.gz" "$work/full_2.fastq.gz" || { echo "Error: generation failed"; exit 1; }
+	"$SYNTH_SEED_R1" "$SYNTH_SEED_R2" "$work/full_1.fastq.gz" "$work/full_2.fastq.gz" "$SYNTH_GC" "$SYNTH_LENGTH_SCALE" \
+	|| { echo "Error: generation failed"; exit 1; }
 "$JAVA" "${JOPTS[@]}" -cp "$work/classes" org.daisy.FastqValidator "$SYNTH_PAIRS" \
-	"$work/full_1.fastq.gz" "$work/full_2.fastq.gz" | tee "$work/validation.txt"
+	"$work/full_1.fastq.gz" "$work/full_2.fastq.gz" "$SYNTH_GC" "$SYNTH_LENGTH_SCALE" | tee "$work/validation.txt"
 [ "${PIPESTATUS[0]}" -eq 0 ] && grep -q "validation PASS" "$work/validation.txt" || { echo "Error: validation failed"; exit 1; }
 
 # 4. publish (both mates, or neither)
