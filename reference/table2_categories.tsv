@@ -3,7 +3,9 @@
 # rest by rule: Homo -> residual host DNA; mean < 100 reads/sample -> low abundance; anything
 # else -> candidate. "candidate" rows only mark candidates the authors have reviewed; tables.py
 # reports any other genus that lands in candidate.
-# Source: UNCC's July 2026 Table 2 (NatureComms_Reference_figures.docx). Edit this file to
+# Source: UNCC's July 2026 Table 2 (NatureComms_Reference_figures.docx), plus Microcystis
+# (added 2026-12-09: environmental cyanobacterium, common in southern California waters, where
+# the samples were collected; highest in the mock and SeraSeq controls). Edit this file to
 # re-categorize.
 genus	category
 Bradyrhizobium	contaminant
@@ -17,6 +19,7 @@ Phyllobacterium	contaminant
 Nitrobacter	contaminant
 Elusimicrobium	contaminant
 Xylella	contaminant
+Microcystis	contaminant
 Lymphocryptovirus	control
 Andhravirus	control
 Efquatrovirus	control
