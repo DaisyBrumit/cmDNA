@@ -17,10 +17,12 @@
 #   bash   make_figures.sh --figures-only   # reuse existing figure_inputs/
 #
 # Needs: steps 4, 5 (Bracken), 7 (gc_shuffles_long), 8 (synthetic Bracken + synthetic_vs_tcga),
-#        9b (random-DB Bracken); reference/{tcga,random_db,kraken2,sample_categories.txt}.
+#        9b (random-DB Bracken), 10 (MetaPhlAn profiles, for Tables 2-3);
+#        reference/{tcga,random_db,kraken2,sample_categories.txt,table2_categories.tsv}.
 # Inputs:  OUT_ROOT/figure_inputs/  genus_kmers.tsv, fig_7C_table.tsv,
 #          per_cancer_statistics_fdr.csv, TCGA S8/S9 (links, for fig3.py)
 # Figures: FIGURE_DIR/figN.png  (script figN.py = manuscript Figure N; README.md has the map)
+# Tables:  FIGURE_DIR/table{1,2,3}.tsv + table2_assignments.tsv  (tables.py)
 # =============================================================================
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -s "$HERE/../preprocessing/lib.sh" ] && [ -n "$SLURM_JOB_ID" ]; then
@@ -114,6 +116,8 @@ if [ "$DO_FIGS" = 1 ]; then
 		--summary "$FIGURE_DIR/fig7_summary.tsv"                           # Figure 7
 	run python fig8.py --input "$GCPOWER_LONG_TABLE" --gc-table "$GC_TABLE" --outdir "$FIGURE_DIR"   # Figure 8
 	run python fig9.py                                                     # Figure 9
+	need "$METAPHLAN_DIR" "step 10, MetaPhlAn profiles"
+	run python tables.py --mpa "$METAPHLAN_DIR" --outdir "$FIGURE_DIR"     # Tables 1-3
 fi
 
 echo; echo "$fail step(s) failed. Done in $(cmdna_elapsed "$START")"

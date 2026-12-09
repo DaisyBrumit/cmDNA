@@ -35,7 +35,29 @@ draft numbered every data figure one higher; their names are in the last column.
 | `fig8.py` | Figure 8, GC-shuffle p-values | same | fig9.py |
 | `fig9.py` | Figure 9 A–C, random-DNA database | `09_random_db/bracken/G_bracken_combined.tsv`, sample categories, `reference/random_db/taxon_manifest.tsv` | fig2_synth.py (A–B) + fig5_synth.py (C) |
 
-Figure 10 (study design) is artwork. Tables 1–3 have no scripts yet.
+Figure 10 (study design) is artwork.
+
+## Tables 1–3 (`tables.py`)
+
+`tables.py` writes `table1.tsv`, `table2.tsv` and `table3.tsv` to `FIGURE_DIR`, plus
+`table2_assignments.tsv` (each outlier genus with its category and mean reads/sample).
+`make_figures.sh` runs it after the figures.
+
+| Table | Inputs | Method |
+|---|---|---|
+| Table 1 | both combined tables, sample categories, TCGA S8/S9 | Pearson r of each group's pooled counts (Homo dropped) with pooled TCGA-LUAD, on log10(count + 1) over the 282 shared genera. Same as `fig1.py` panel C. |
+| Table 2 | `fig_7C_table.tsv`, unshuffled table, MetaPhlAn profiles, `reference/table2_categories.tsv` | The outliers, in UNCC's filter order: Homo → contaminant list → control-enriched list → < 100 mean reads/sample → candidate. Mean reads per sample over all libraries. "Corroborated" = non-zero in at least one MetaPhlAn profile. |
+| Table 3 | MetaPhlAn profiles (`METAPHLAN_DIR/*_profile.txt`), unshuffled table | Every genus-level MetaPhlAn row that is non-zero in at least one sample, with non-zero sample counts under MetaPhlAn and Kraken2/Bracken. |
+
+**Table 2 categories.** The contaminant and control-enriched lists are author judgement. They
+are kept in `reference/table2_categories.tsv`, copied from UNCC's July 2026 Table 2. Host, low
+abundance and candidate are assigned by rule. Any genus that ends up a candidate without being
+listed as one is printed as `REVIEW:` in the log, so new outliers get an author decision. Edit
+the file to recategorize.
+
+**Check.** Run on UNCC's count tables, outlier table and MetaPhlAn profiles, `tables.py`
+reproduces UNCC's Tables 1–3 exactly: all 18 Table 1 values, every Table 2 category, count and
+corroboration, and all 13 Table 3 rows.
 
 ## What changed from UNCC's copies
 

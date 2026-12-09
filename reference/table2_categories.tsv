@@ -1,0 +1,25 @@
+# Author-assigned categories for Table 2 (genera above the shuffled baseline).
+# contaminant and control are author judgement and decide the category. tables.py assigns the
+# rest by rule: Homo -> residual host DNA; mean < 100 reads/sample -> low abundance; anything
+# else -> candidate. "candidate" rows only mark candidates the authors have reviewed; tables.py
+# reports any other genus that lands in candidate.
+# Source: UNCC's July 2026 Table 2 (NatureComms_Reference_figures.docx). Edit this file to
+# re-categorize.
+genus	category
+Bradyrhizobium	contaminant
+Mycobacterium	contaminant
+Xanthomonas	contaminant
+Rhizobium	contaminant
+Rhodopseudomonas	contaminant
+Cutibacterium	contaminant
+Labrys	contaminant
+Phyllobacterium	contaminant
+Nitrobacter	contaminant
+Elusimicrobium	contaminant
+Xylella	contaminant
+Lymphocryptovirus	control
+Andhravirus	control
+Efquatrovirus	control
+Klebsiella	candidate
+Chlamydia	candidate
+Yersinia	candidate

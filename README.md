@@ -285,19 +285,19 @@ bash scripts/tests/test_synthetic_reads.sh   # step 8 generator reproduces UNCC'
 
 ## Figures
 
-After steps 4, 5, 7, 8 (with `make_bracken_arrays.sh --synthetic`) and 9b:
+After steps 4, 5, 7, 8 (with `make_bracken_arrays.sh --synthetic`), 9b and 10:
 ```bash
 cd scripts/figure_generation && bash make_figures.sh     # or sbatch make_figures.sh
 ```
 It reads every Bracken result from that run's `G_bracken_combined.tsv`, the table written by
 Bracken's own `combine_bracken_outputs.py`. It builds the remaining inputs in
 `data/figure_inputs/` and writes the figures to `figures/`. The scripts are UNCC's analyses,
-with paths and Bracken input reading updated. `figN.py` makes manuscript Figure N (`figN.png`). `scripts/figure_generation/README.md` has the full map and the
-equivalence check.
+with paths and Bracken input reading updated. `figN.py` makes manuscript Figure N (`figN.png`),
+and `tables.py` makes Tables 1–3 (`table{1,2,3}.tsv`; reproduces UNCC's tables exactly from
+their inputs). `scripts/figure_generation/README.md` has the full map and the equivalence checks.
 
 ## Not built yet
 
-- Scripts for manuscript Tables 1–3.
 - Lockfiles for the Bracken, analysis, Java and MetaPhlAn envs (run `setup_envs.sh --lock` on the cluster, then commit).
 
 ## Adapter clipping
